@@ -76,7 +76,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    if: ${{ fromJSON(needs.pre-job.outputs.should_run).machine-learning == false && !github.event.pull_request.head.repo.fork && !startsWith(github.ref, 'refs/heads/release/') && !startsWith(github.base_ref, 'release/') }}
+    if: ${{ false }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -154,7 +154,7 @@ jobs:
   machine-learning:
     name: Build and Push ML
     needs: pre-job
-    if: ${{ fromJSON(needs.pre-job.outputs.should_run).machine-learning == true }}
+    if: ${{ false }}
     strategy:
       fail-fast: false
       matrix:
@@ -202,7 +202,7 @@ jobs:
   mirror:
     name: Mirror to Docker Hub
     needs: [pre-job, machine-learning, server]
-    if: ${{ github.event_name == 'release' && github.event.release.prerelease == false }}
+    if: ${{ false }}
     permissions:
       packages: read
     runs-on: ubuntu-latest
