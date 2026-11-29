@@ -1,0 +1,340 @@
+#!/usr/bin/env bash
+#MISE description="Tag and publish a fork release <base>-custom.<n> (--dry-run: guards + notes only)"
+#MISE raw=true
+set -euo pipefail
+
+FORK_REPO="noahzuch/immich"
+UPSTREAM_REPO="immich-app/immich"
+SERVER_IMAGE="ghcr.io/noahzuch/immich-server"
+ML_IMAGE="ghcr.io/immich-app/immich-machine-learning"
+STABLE_TAG_RE='^v[0-9]+\.[0-9]+\.[0-9]+$'
+
+log() { printf '%s\n' "$*" >&2; }
+die() {
+  log "ERROR: $*"
+  exit 1
+}
+
+usage() {
+  cat <<'USAGE'
+Usage: mise //:fork:release [--dry-run]
+
+Creates the next fork release <upstream-base>-custom.<n> from main:
+guards -> tag -> push that tag -> GitHub Release -> watch Docker build ->
+verify the ghcr.io image -> print deploy instructions.
+
+  --dry-run   run all guards, compute the tag and write the release notes;
+              never tags, pushes or creates a release
+USAGE
+}
+
+base_version() {
+  local version
+  version=$(jq -r '.version' "$(git rev-parse --show-toplevel)/package.json")
+  printf 'v%s\n' "$version"
+}
+
+fork_tags_for_base() {
+  local base=$1
+  {
+    git tag -l "${base}-custom.*"
+    git ls-remote --tags --refs origin "refs/tags/${base}-custom.*" 2>/dev/null | sed 's#.*refs/tags/##'
+  } | grep -E "^${base//./\\.}-custom\.[0-9]+$" | sort -u -V || true
+}
+
+all_fork_tags() {
+  {
+    git tag -l 'v*-custom.*'
+    git ls-remote --tags --refs origin 'refs/tags/v*-custom.*' 2>/dev/null | sed 's#.*refs/tags/##'
+  } | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+-custom\.[0-9]+$' | sort -u -V || true
+}
+
+next_tag() {
+  local base=$1 last n
+  last=$(fork_tags_for_base "$base" | tail -n 1)
+  if [[ -z "$last" ]]; then
+    n=1
+  else
+    n=$((${last##*-custom.} + 1))
+  fi
+  printf '%s-custom.%s\n' "$base" "$n"
+}
+
+previous_fork_tag() {
+  local tag=$1
+  all_fork_tags | grep -vxF "$tag" | tail -n 1 || true
+}
+
+skipped_releases() {
+  local prev_base=$1 base=$2
+  git tag -l 'v*' | grep -E "$STABLE_TAG_RE" | sort -V |
+    awk -v lo="$prev_base" -v hi="$base" '
+      function cmp(a, b,   x, y, i) {
+        sub(/^v/, "", a); sub(/^v/, "", b)
+        split(a, x, "."); split(b, y, ".")
+        for (i = 1; i <= 3; i++) {
+          if (x[i] + 0 < y[i] + 0) return -1
+          if (x[i] + 0 > y[i] + 0) return 1
+        }
+        return 0
+      }
+      cmp($0, lo) > 0 && cmp($0, hi) < 0 { print }' || true
+}
+
+neutralize_mentions() {
+  perl -ne '
+    BEGIN { $fence = 0 }
+    if (/^\s*(```|~~~)/) { $fence = !$fence; print; next }
+    if ($fence) { print; next }
+    my @parts = split /(`[^`]*`)/, $_;
+    for my $part (@parts) {
+      next if $part =~ /^`[^`]*`$/;
+      my @tokens = split /(\s+)/, $part;
+      for my $token (@tokens) {
+        next if $token =~ m{://} || $token =~ /^\s+$/;
+        $token =~ s{(^|[^`A-Za-z0-9_])(@[A-Za-z0-9][A-Za-z0-9-]*(?:/[A-Za-z0-9_.-]+)?)}{$1`$2`}g;
+      }
+      $part = join "", @tokens;
+    }
+    print join "", @parts;
+  '
+}
+
+fork_features() {
+  local base=$1
+  git log --reverse --no-merges --format='%s' "${base}..HEAD" | grep -vE '^chore\(fork\)!?:' | sed 's/^/- /' || true
+}
+
+write_notes() {
+  local tag=$1 base=$2 out=$3 prev prev_base features upstream_body skipped
+  prev=$(previous_fork_tag "$tag")
+  prev_base=${prev%-custom.*}
+
+  upstream_body=$(gh release view "$base" -R "$UPSTREAM_REPO" --json body -q .body) ||
+    die "could not fetch upstream release notes for ${base} (gh release view ${base} -R ${UPSTREAM_REPO})"
+  features=$(fork_features "$base")
+
+  {
+    printf '# %s %s\n\n' "$FORK_REPO" "$tag"
+    printf 'Custom build of Immich from the fork [%s](https://github.com/%s), based on upstream release `%s`.\n\n' \
+      "$FORK_REPO" "$FORK_REPO" "$base"
+    printf -- '- Upstream base: `%s`\n' "$base"
+    printf -- '- Server image: `%s:%s`\n' "$SERVER_IMAGE" "$tag"
+    printf -- '- Machine-learning image (upstream, unchanged): `%s:%s`\n' "$ML_IMAGE" "$base"
+    if [[ -n "$prev" && "$prev_base" != "$base" ]]; then
+      skipped=$(skipped_releases "$prev_base" "$base")
+      if [[ -n "$skipped" ]]; then
+        printf -- '- Skipped upstream releases since `%s` (based on `%s`):\n' "$prev" "$prev_base"
+        while IFS= read -r t; do
+          printf -- '  - [%s](https://github.com/%s/releases/tag/%s)\n' "$t" "$UPSTREAM_REPO" "$t"
+        done <<<"$skipped"
+      fi
+    fi
+    printf '\n## Fork features\n\n'
+    if [[ -n "$features" ]]; then
+      printf '%s\n' "$features"
+    else
+      printf '_No fork features yet._\n'
+    fi
+    printf '\n## Upstream release notes (%s)\n\n' "$base"
+    printf '%s\n' "$upstream_body" | neutralize_mentions
+  } >"$out"
+}
+
+check_ci_green() {
+  local sha=$1 runs
+  runs=$(gh run list -R "$FORK_REPO" --branch main --commit "$sha" --event push --limit 50 \
+    --json workflowName,status,conclusion) || {
+    log "  cannot list CI runs (gh run list --branch main)"
+    return 1
+  }
+  if [[ $(jq 'length' <<<"$runs") -eq 0 ]]; then
+    log "  no CI runs found on main for ${sha:0:12}"
+    return 1
+  fi
+  if [[ $(jq '[.[] | select(.workflowName == "Test")] | length' <<<"$runs") -eq 0 ]]; then
+    log "  no 'Test' workflow run on main for ${sha:0:12}"
+    return 1
+  fi
+  local bad
+  bad=$(jq -r '.[] | select(.status != "completed" or ((.conclusion // "") | IN("success", "skipped", "neutral") | not))
+    | "  \(.workflowName): \(.status)/\(.conclusion // "-")"' <<<"$runs")
+  if [[ -n "$bad" ]]; then
+    log "$bad"
+    return 1
+  fi
+}
+
+run_guards() {
+  local failed=() branch head origin_main
+
+  if [[ -n "$(git status --porcelain)" ]]; then
+    log "GUARD FAILED [clean-tree]: working tree has uncommitted or untracked changes"
+    failed+=(clean-tree)
+  fi
+
+  branch=$(git symbolic-ref --quiet --short HEAD || echo "(detached)")
+  if [[ "$branch" != "main" ]]; then
+    log "GUARD FAILED [on-main]: current branch is '${branch}', expected 'main'"
+    failed+=(on-main)
+  fi
+
+  if ! git fetch --quiet origin; then
+    log "GUARD FAILED [main-equals-origin]: git fetch origin failed"
+    failed+=(main-equals-origin)
+  else
+    head=$(git rev-parse --verify --quiet main || true)
+    origin_main=$(git rev-parse --verify --quiet origin/main || true)
+    if [[ -z "$head" || "$head" != "$origin_main" ]]; then
+      log "GUARD FAILED [main-equals-origin]: main (${head:0:12}) differs from origin/main (${origin_main:0:12})"
+      failed+=(main-equals-origin)
+    fi
+  fi
+
+  if ! check_ci_green "$(git rev-parse HEAD)"; then
+    log "GUARD FAILED [ci-green]: latest CI on main is not green for HEAD"
+    failed+=(ci-green)
+  fi
+
+  BASE=$(base_version)
+  if [[ ! "$BASE" =~ $STABLE_TAG_RE ]]; then
+    log "GUARD FAILED [upstream-base]: package.json version ${BASE} is not a stable upstream release (main must be based on an upstream release tag)"
+    failed+=(upstream-base)
+    BASE=""
+  elif ! git rev-parse --verify --quiet "refs/tags/${BASE}" >/dev/null; then
+    log "GUARD FAILED [upstream-base]: tag ${BASE} not found locally; run: git fetch upstream --tags"
+    failed+=(upstream-base)
+    BASE=""
+  elif ! git merge-base --is-ancestor "${BASE}^{commit}" HEAD; then
+    log "GUARD FAILED [upstream-base]: ${BASE} is not an ancestor of HEAD; main is not based on upstream ${BASE} (try: git fetch upstream --tags)"
+    failed+=(upstream-base)
+    BASE=""
+  fi
+
+  FAILED_GUARDS=("${failed[@]+"${failed[@]}"}")
+}
+
+show_commits() {
+  local tag=$1 base=$2 prev range
+  prev=$(previous_fork_tag "$tag")
+  if [[ -n "$prev" ]] && git rev-parse --verify --quiet "refs/tags/${prev}" >/dev/null &&
+    git merge-base --is-ancestor "${prev}^{commit}" HEAD; then
+    range="${prev}..HEAD"
+    log "Commits since last fork release ${prev}:"
+  else
+    range="${base}..HEAD"
+    log "Commits on top of upstream ${base}${prev:+ (last fork release ${prev} is on another base)}:"
+  fi
+  local commits
+  commits=$(git log --reverse --oneline "$range")
+  log "${commits:-  (none)}"
+}
+
+find_docker_run() {
+  local tag=$1 id="" i
+  for i in $(seq 1 36); do
+    id=$(gh run list -R "$FORK_REPO" --workflow docker.yml --event release --limit 20 \
+      --json databaseId,headBranch --jq ".[] | select(.headBranch == \"${tag}\") | .databaseId" | head -n 1)
+    [[ -n "$id" ]] && break
+    sleep 5
+  done
+  printf '%s\n' "$id"
+}
+
+print_deploy_instructions() {
+  local tag=$1 base=$2
+  cat <<EOF
+
+Release ${tag} is published. Deploy on the server (see docs/fork/releasing.md):
+
+  1. Create a database dump first: Administration > Job Queues > Create job >
+     "Create Database Dump" (or pg_dump via docker exec). Verify it shows the old
+     version and note the current IMMICH_FORK_VERSION / IMMICH_VERSION values.
+  2. In the server's .env set:
+       IMMICH_FORK_VERSION=${tag}
+       IMMICH_VERSION=${base}
+  3. Run:
+       docker compose pull && docker compose up -d
+  4. Smoke-test right away: server version ${base#v} in the UI, fork features,
+     basic browsing and upload. Roll back per docs/fork/releasing.md if broken.
+
+Images:
+  ${SERVER_IMAGE}:${tag}
+  ${ML_IMAGE}:${base}
+EOF
+}
+
+main() {
+  local dry_run=false
+  for arg in "$@"; do
+    case "$arg" in
+      --dry-run | -n) dry_run=true ;;
+      -h | --help)
+        usage
+        return 0
+        ;;
+      *) die "unknown argument: ${arg} (see --help)" ;;
+    esac
+  done
+
+  local cmd
+  for cmd in git gh jq perl; do
+    command -v "$cmd" >/dev/null || die "required command not found: ${cmd}"
+  done
+  cd "$(git rev-parse --show-toplevel)"
+
+  BASE=""
+  FAILED_GUARDS=()
+  run_guards
+
+  local tag="" notes=""
+  if [[ -n "$BASE" ]]; then
+    tag=$(next_tag "$BASE")
+    log "Upstream base: ${BASE}"
+    log "Next tag:      ${tag}"
+    show_commits "$tag" "$BASE"
+    notes="$(mktemp -d "${TMPDIR:-/tmp}/immich-fork-release.XXXXXX")/${tag}.md"
+    write_notes "$tag" "$BASE" "$notes"
+    log "Release notes: ${notes}"
+  fi
+
+  if [[ ${#FAILED_GUARDS[@]} -gt 0 ]]; then
+    die "guards failed: ${FAILED_GUARDS[*]}; nothing was tagged or pushed"
+  fi
+
+  if [[ "$dry_run" == true ]]; then
+    log "Dry run: all guards passed. Would tag and publish ${tag}; nothing was tagged or pushed."
+    return 0
+  fi
+
+  command -v docker >/dev/null || die "required command not found: docker"
+
+  local answer=""
+  if ! { exec 3</dev/tty; } 2>/dev/null; then
+    die "no terminal available for confirmation; nothing was tagged or pushed"
+  fi
+  read -r -u 3 -p "Create, push and publish ${tag}? [y/N] " answer
+  exec 3<&-
+  [[ "$answer" =~ ^[Yy]$ ]] || die "aborted by user; nothing was tagged or pushed"
+
+  git tag -a "$tag" -m "Fork release ${tag} (upstream ${BASE})"
+  git push origin "refs/tags/${tag}"
+  gh release create "$tag" -R "$FORK_REPO" --verify-tag --title "$tag" --notes-file "$notes"
+
+  log "Waiting for the Docker workflow run of ${tag}..."
+  local run_id
+  run_id=$(find_docker_run "$tag")
+  [[ -n "$run_id" ]] || die "no Docker workflow run found for ${tag}; check: gh run list -R ${FORK_REPO} --workflow docker.yml"
+  gh run watch "$run_id" -R "$FORK_REPO" --exit-status ||
+    die "Docker workflow run ${run_id} failed; see: gh run view ${run_id} -R ${FORK_REPO} --log-failed"
+
+  docker manifest inspect "${SERVER_IMAGE}:${tag}" >/dev/null ||
+    die "image ${SERVER_IMAGE}:${tag} not found (if the package is private: docker login ghcr.io)"
+  log "Verified image ${SERVER_IMAGE}:${tag}"
+
+  print_deploy_instructions "$tag" "$BASE"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi
