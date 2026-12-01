@@ -105,6 +105,8 @@ fork_features() {
   git log --reverse --no-merges --format='%s' "${base}..HEAD" | grep -vE '^chore\(fork\)!?:' | sed 's/^/- /' || true
 }
 
+# Backticks in the printf formats below are Markdown code spans, not shell expansions.
+# shellcheck disable=SC2016
 write_notes() {
   local tag=$1 base=$2 out=$3 prev prev_base features upstream_body skipped
   prev=$(previous_fork_tag "$tag")
@@ -231,8 +233,8 @@ show_commits() {
 }
 
 find_docker_run() {
-  local tag=$1 id="" i
-  for i in $(seq 1 36); do
+  local tag=$1 id="" _
+  for _ in $(seq 1 36); do
     id=$(gh run list -R "$FORK_REPO" --workflow docker.yml --event release --limit 20 \
       --json databaseId,headBranch --jq ".[] | select(.headBranch == \"${tag}\") | .databaseId" | head -n 1)
     [[ -n "$id" ]] && break
