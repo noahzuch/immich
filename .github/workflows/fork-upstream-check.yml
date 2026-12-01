@@ -1,0 +1,80 @@
+name: Fork Upstream Check
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      base:
+        description: 'Override the detected upstream base tag (e.g. v3.4.1)'
+        required: false
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  check-upstream:
+    name: Check for new upstream release
+    if: ${{ github.repository == 'noahzuch/immich' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: package.json
+          sparse-checkout-cone-mode: false
+
+      - name: Open issue for newer upstream release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_INPUT: ${{ inputs.base }}
+        run: |
+          set -euo pipefail
+
+          if [[ -n "${BASE_INPUT}" ]]; then
+            base="${BASE_INPUT}"
+          else
+            base="v$(jq -r '.version' package.json)"
+          fi
+          if [[ ! "${base}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid base '${base}'"
+            exit 1
+          fi
+
+          latest=$(gh api repos/immich-app/immich/releases/latest --jq '.tag_name')
+          if [[ ! "${latest}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected upstream release tag '${latest}'"
+            exit 1
+          fi
+          echo "Fork base: ${base}, newest upstream stable release: ${latest}"
+
+          newest=$(printf '%s\n%s\n' "${base}" "${latest}" | sort -V | tail -n 1)
+          if [[ "${latest}" == "${base}" || "${newest}" != "${latest}" ]]; then
+            echo "Fork is up to date."
+            exit 0
+          fi
+
+          title="Upstream release ${latest} available"
+          existing=$(gh issue list -R "${REPO}" --state open --search "\"${title}\" in:title" --json title \
+            | jq --arg t "${title}" '[.[] | select(.title == $t)] | length')
+          if [[ "${existing}" -gt 0 ]]; then
+            echo "An open issue '${title}' already exists."
+            exit 0
+          fi
+
+          body=$(printf '%s\n' \
+            "Upstream immich released [${latest}](https://github.com/immich-app/immich/releases/tag/${latest})." \
+            "" \
+            "The fork is based on \`${base}\`. To upgrade, follow \`docs/fork/upgrading.md\` (Claude Code skill \`fork-upgrade\`)." \
+            "" \
+            "Whether and when to upgrade is decided case by case.")
+          gh issue create -R "${REPO}" --title "${title}" --body "${body}"

@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+#MISE description="Regenerate OpenAPI/SQL files for HEAD and amend it if needed (for git rebase --exec)"
+#MISE raw=true
+set -euo pipefail
+
+TRIGGER_RE='^(server/src/(controllers|dtos|repositories|schema)/|open-api/|server/src/queries/)'
+GENERATED_PATHS=(
+  open-api/immich-openapi-specs.json
+  packages/sdk/src/fetch-client.ts
+  server/src/queries
+)
+
+log() { printf '[regen-if-needed] %s\n' "$*" >&2; }
+die() {
+  log "ERROR: $*"
+  exit 1
+}
+
+cd "$(git rev-parse --show-toplevel)"
+
+subject=$(git log -1 --format='%h %s' HEAD)
+if ! git diff-tree --no-commit-id --name-only -r --root HEAD | grep -qE "$TRIGGER_RE"; then
+  log "skip: ${subject} (no API sources or generated files touched)"
+  exit 0
+fi
+
+if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+  die "working tree has uncommitted changes before regeneration; resolve them, then rerun"
+fi
+
+db_host=${DB_HOSTNAME:-localhost}
+db_port=${DB_PORT:-5432}
+if [[ -n "${DB_URL:-}" ]]; then
+  hostport=$(sed -E 's#^[a-z]+://([^@/]*@)?([^/?]*).*#\2#' <<<"$DB_URL")
+  db_host=${hostport%%:*}
+  [[ "$hostport" == *:* ]] && db_port=${hostport##*:}
+fi
+if ! (exec 3<>"/dev/tcp/${db_host}/${db_port}") 2>/dev/null; then
+  die "dev Postgres not reachable at ${db_host}:${db_port}. Start it (e.g. 'mise dev' in another terminal, or 'docker compose -f docker/docker-compose.dev.yml up -d database'), then run: mise //:fork:regen-if-needed && git rebase --continue"
+fi
+
+log "regenerating for: ${subject}"
+mise //server:build
+mise //:open-api
+mise //:sql
+
+git add -A -- "${GENERATED_PATHS[@]}"
+if git diff --cached --quiet; then
+  log "generated files already up to date"
+  exit 0
+fi
+
+git commit --amend --no-edit
+log "amended ${subject} with regenerated files"
