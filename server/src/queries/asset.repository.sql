@@ -401,10 +401,17 @@ with
             "album_asset"."assetId"
           from
             "album_asset"
-            inner join "album" on "album"."id" = "album_asset"."albumId"
-            and "album"."deletedAt" is null
-            inner join "album_user" on "album_user"."albumId" = "album"."id"
-            and "album_user"."userId" = $2
+          where
+            "album_asset"."albumId" in (
+              select
+                "album"."id"
+              from
+                "album"
+                inner join "album_user" on "album_user"."albumId" = "album"."id"
+                and "album_user"."userId" = $2
+              where
+                "album"."deletedAt" is null
+            )
         )
       )
       and (
@@ -414,10 +421,17 @@ with
             "album_asset"."assetId"
           from
             "album_asset"
-            inner join "album" on "album"."id" = "album_asset"."albumId"
-            and "album"."deletedAt" is null
-            inner join "album_user" on "album_user"."albumId" = "album"."id"
-            and "album_user"."userId" = $4
+          where
+            "album_asset"."albumId" in (
+              select
+                "album"."id"
+              from
+                "album"
+                inner join "album_user" on "album_user"."albumId" = "album"."id"
+                and "album_user"."userId" = $4
+              where
+                "album"."deletedAt" is null
+            )
         )
       )
   )
@@ -574,12 +588,18 @@ with
             "album_asset"."albumId"
           from
             "album_asset"
-            inner join "album" on "album"."id" = "album_asset"."albumId"
-            and "album"."deletedAt" is null
-            inner join "album_user" on "album_user"."albumId" = "album"."id"
-            and "album_user"."userId" = $2
           where
             "album_asset"."assetId" = "asset"."id"
+            and "album_asset"."albumId" in (
+              select
+                "album"."id"
+              from
+                "album"
+                inner join "album_user" on "album_user"."albumId" = "album"."id"
+                and "album_user"."userId" = $2
+              where
+                "album"."deletedAt" is null
+            )
         )
       ) as "albumIds",
       "stack"
@@ -616,10 +636,17 @@ with
             "album_asset"."assetId"
           from
             "album_asset"
-            inner join "album" on "album"."id" = "album_asset"."albumId"
-            and "album"."deletedAt" is null
-            inner join "album_user" on "album_user"."albumId" = "album"."id"
-            and "album_user"."userId" = $6
+          where
+            "album_asset"."albumId" in (
+              select
+                "album"."id"
+              from
+                "album"
+                inner join "album_user" on "album_user"."albumId" = "album"."id"
+                and "album_user"."userId" = $6
+              where
+                "album"."deletedAt" is null
+            )
         )
       )
       and (
@@ -629,10 +656,17 @@ with
             "album_asset"."assetId"
           from
             "album_asset"
-            inner join "album" on "album"."id" = "album_asset"."albumId"
-            and "album"."deletedAt" is null
-            inner join "album_user" on "album_user"."albumId" = "album"."id"
-            and "album_user"."userId" = $8
+          where
+            "album_asset"."albumId" in (
+              select
+                "album"."id"
+              from
+                "album"
+                inner join "album_user" on "album_user"."albumId" = "album"."id"
+                and "album_user"."userId" = $8
+              where
+                "album"."deletedAt" is null
+            )
         )
       )
       and not exists (

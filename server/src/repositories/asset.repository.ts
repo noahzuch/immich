@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  expressionBuilder,
   sql,
   type Expression,
   type ExpressionBuilder,
@@ -105,21 +106,26 @@ export interface TimeBucketOptions extends AssetBuilderOptions {
   orderBy?: AssetOrderBy;
 }
 
-// fork(all-photos): uncorrelated semi-join equivalent of `inSharedAlbum` (utils/database.ts) — assets in a non-deleted
-// album the user has an `album_user` row for. Planned as a hash semi-join instead of a per-asset EXISTS.
+// fork(all-photos): privacy predicate shared by the scope filters and the `albumIds` enrichment — ids of non-deleted
+// albums the user has an `album_user` row for (owned or shared with the user). Same rule as `inSharedAlbum` in
+// utils/database.ts, but uncorrelated so Postgres evaluates it once (hashed subplan) instead of once per asset.
+const visibleAlbumIds = (userId: string) =>
+  expressionBuilder<DB, never>()
+    .selectFrom('album')
+    .innerJoin('album_user', (join) =>
+      join.onRef('album_user.albumId', '=', 'album.id').on('album_user.userId', '=', userId),
+    )
+    .where('album.deletedAt', 'is', null)
+    .select('album.id');
+
 const inVisibleAlbum = (eb: ExpressionBuilder<DB, 'asset'>, userId: string) =>
   eb(
     'asset.id',
     'in',
     eb
       .selectFrom('album_asset')
-      .innerJoin('album', (join) =>
-        join.onRef('album.id', '=', 'album_asset.albumId').on('album.deletedAt', 'is', null),
-      )
-      .innerJoin('album_user', (join) =>
-        join.onRef('album_user.albumId', '=', 'album.id').on('album_user.userId', '=', userId),
-      )
-      .select('album_asset.assetId'),
+      .select('album_asset.assetId')
+      .where('album_asset.albumId', 'in', visibleAlbumIds(userId)),
   );
 
 // fork(all-photos): album filter of the All-photos timeline — in any of `albumIds` OR in no album visible to the user
@@ -929,14 +935,9 @@ export class AssetRepository {
             qb.select((eb) =>
               sql<string[]>`array(${eb
                 .selectFrom('album_asset')
-                .innerJoin('album', (join) =>
-                  join.onRef('album.id', '=', 'album_asset.albumId').on('album.deletedAt', 'is', null),
-                )
-                .innerJoin('album_user', (join) =>
-                  join.onRef('album_user.albumId', '=', 'album.id').on('album_user.userId', '=', auth.user.id),
-                )
+                .select('album_asset.albumId')
                 .whereRef('album_asset.assetId', '=', 'asset.id')
-                .select('album_asset.albumId')})`.as('albumIds'),
+                .where('album_asset.albumId', 'in', visibleAlbumIds(auth.user.id))})`.as('albumIds'),
             ),
           )
           .where('asset.deletedAt', options.isTrashed ? 'is not' : 'is', null)
