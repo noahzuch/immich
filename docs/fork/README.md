@@ -13,8 +13,10 @@ upstream's machine-learning image are used unchanged.
 
 ## Features
 
-None yet. Each user-visible feature adds a line here when it is merged (name, short description,
+Each user-visible feature adds a line here when it is merged (name, short description,
 fork-only or possibly upstreamable).
+
+- **All photos** (`/all-photos`, entry on Explore) — timeline of own, partner and shared-album assets with album filter, album labels and owner names. Fork-only page; server album filter possibly upstreamable (without `withSharedAlbums`).
 
 ## Rules (summary)
 

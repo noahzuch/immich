@@ -96,6 +96,8 @@ mise //web:check
 Stop on failures and fix them in the commit that introduced the problem (fixup + rebase on the
 upgrade branch), not in a new trailing commit.
 
+- **All photos selection bar:** compare `web/src/routes/(user)/photos/[[assetId=id]]/+page.svelte` with `web/src/routes/(user)/all-photos/[[photos=photos]]/[[assetId=id]]/+page.svelte` and port new Photos actions.
+
 ## 6. CI via draft PR
 
 Pushing a branch triggers no CI, so a draft PR runs the full PR suite.
