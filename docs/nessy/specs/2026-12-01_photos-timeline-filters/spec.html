@@ -335,13 +335,13 @@
     <div class="t2 w1"><div class="ico">▶</div>
       <div class="chips b1"><span class="chip">Best of</span><span class="chip">Family</span><span class="chip more">+3</span></div>
       <div class="own sh">Anna</div></div>
-    <p class="cap">Owner name present → chips in the same bottom-right row, left of the name. Two albums + "+3" overflow chip.</p>
+    <p class="cap">Owner name present → owner pill on top, chips below it, bottom right. Two albums + "+3" overflow chip.</p>
   </div>
   <div>
     <div class="t2 w2">
       <div class="chips b1"><span class="chip">Vacation 2025</span><span class="chip more">+1</span></div>
       <div class="heart">♥</div></div>
-    <p class="cap">Favorite → same bottom row, kept clear of the heart. Narrow portrait.</p>
+    <p class="cap">Favorite → stack stays at the bottom, kept clear of the heart. Narrow portrait.</p>
   </div>
   <div>
     <div class="t2 w3">
@@ -359,9 +359,9 @@
 
 </div>
 <ul>
-  <li>When album labels are on, each thumbnail shows its albums as chips: owner-badge text style (<code>text-xs font-medium text-white</code>, <code>text-white-shadow</code>) on a small translucent dark pill — the pill background is the only new styling. Rendered via <code>customThumbnailLayout</code> — no edit to <code>Thumbnail.svelte</code>.</li>
+  <li>When album labels are on, each thumbnail shows its albums as chips: owner-badge text style (<code>text-xs font-medium text-white</code>, <code>text-white-shadow</code>) on a small translucent dark pill — the pill background and the small icons are the only new styling. Rendered via <code>customThumbnailLayout</code> — no edit to <code>Thumbnail.svelte</code>.</li>
   <li>Shows at most the first two albums (in the order below) plus a "+N" chip when the asset is in more albums. Plain CSS flex-wrap layout, anchored bottom-right, right-aligned, wrapping upwards — 1 to 3 rows, no layout measuring. The chip area has a limited width; an album name longer than one row is truncated with an ellipsis.</li>
-  <li>Placement: chips and the owner name share one row at the bottom right (owner name rightmost, in the owner-badge text style; chips wrap upwards when they do not fit). While album labels are on, the overlay renders the owner name and upstream's owner badge is not used (<code>albumUsers</code> is empty), so the name never appears twice. A favorite heart (bottom left) only narrows the row from the left; the chips never float one row up.</li>
+  <li>Placement: one stack at the bottom right — the owner pill on top, the album chips below it (chips wrap upwards when they do not fit). Owner and chips use the same pill, each with a small icon (album: <code>mdiImageAlbum</code> flipped, owner: <code>mdiAccount</code>, as in the sidebar; 12&nbsp;px); the "+N" chip has no icon. While album labels are on, the overlay renders the owner pill and upstream's owner badge is not used (<code>albumUsers</code> is empty), so the name never appears twice. A favorite heart (bottom left) only narrows the stack from the left; nothing moves up for it.</li>
   <li>Assets in no visible album show no chips. Only albums the user can see are shown.</li>
   <li>Order (chips and popover): by album creation date, newest album first, own and shared-with-me albums mixed.</li>
   <li>The overlay is fully pointer-transparent: hover and every click/press on the chips reach the thumbnail (open, select, hover effects unchanged).</li>
@@ -533,7 +533,7 @@
 <h3>Chips and owner badge</h3>
 <ul>
   <li><strong>AC-27</strong>: While album labels are on, each thumbnail of an asset in visible albums SHALL show at most two album chips, newest album first, plus a "+N" chip for the remaining albums.<br><em>DoD:</em> component test of the chip overlay with 1, 2 and 5 albums: chip texts and "+3".</li>
-  <li><strong>AC-28</strong>: While album labels are on, the chips and the owner name (if shown) SHALL sit together in one row at the bottom right; a favorite heart SHALL only narrow that row from the left, and the owner name SHALL appear once.<br><em>DoD:</em> component test asserts the shared row, its bottom position and the left inset for favorite / no favorite; page test asserts the owner name appears once with labels on.</li>
+  <li><strong>AC-28</strong>: While album labels are on, the owner pill (if shown) and the album chips SHALL form one stack at the bottom right with the owner pill on top; a favorite heart SHALL only narrow that stack from the left, and the owner name SHALL appear once.<br><em>DoD:</em> component test asserts the column stack (owner first), its bottom position, the left inset for favorite / no favorite, and the icons on owner and album chips; page test asserts the owner name appears once with labels on.</li>
   <li><strong>AC-29</strong>: If an asset is in no visible album, then its thumbnail SHALL NOT show chips.<br><em>DoD:</em> component test with empty <code>albumIds</code>.</li>
   <li><strong>AC-30</strong>: When the user clicks or hovers a chip, the event SHALL reach the thumbnail (open, select, hover effects).<br><em>DoD:</em> web medium test: click on a chip opens the asset; computed style of the chip overlay is <code>pointer-events: none</code>.</li>
   <li><strong>AC-31</strong>: When the pointer hovers the chip area on a non-touch device and a "+N" chip is shown, the system SHALL show the upstream Tooltip with all album names of the asset.<br><em>DoD:</em> web medium test: hover → Tooltip text contains all 5 album names, newest first.</li>

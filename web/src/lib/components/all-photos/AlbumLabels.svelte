@@ -4,12 +4,13 @@
   import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
   import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import type { AlbumResponseDto, UserResponseDto } from '@immich/sdk';
-  import { Tooltip } from '@immich/ui';
+  import { Icon, Tooltip } from '@immich/ui';
+  import { mdiAccount, mdiImageAlbum } from '@mdi/js';
 
   type Props = {
     asset: TimelineAsset;
     albumsById: ReadonlyMap<string, AlbumResponseDto>;
-    /** Owner to show next to the chips; while labels are on, the page hides upstream's owner badge instead. */
+    /** Owner to show above the chips; while labels are on, the page hides upstream's owner badge instead. */
     owner?: UserResponseDto;
     selected: boolean;
   };
@@ -19,6 +20,10 @@
   const chips = $derived(getAlbumChips(asset.albumIds, albumsById));
   // the tooltip only adds information when some albums are hidden behind the "+N" chip
   const withTooltip = $derived(chips.overflow > 0 && !mediaQueryManager.pointerCoarse);
+
+  // owner-badge text style on a translucent pill — the only new styling (spec §7)
+  const pill =
+    'text-white-shadow inline-flex max-w-full min-w-0 items-center gap-1 rounded-full bg-black/50 px-2 text-xs/5 font-medium text-white';
 
   let root = $state<HTMLElement>();
   let container = $state<HTMLElement>();
@@ -57,15 +62,17 @@
     {...props}
     bind:this={container}
     data-testid="album-chips"
-    class="pointer-events-none flex min-w-0 flex-wrap-reverse justify-end gap-1"
+    class="pointer-events-none flex max-w-full min-w-0 flex-wrap-reverse justify-end gap-1"
   >
-    {#each [...chips.visible, ...(chips.overflow > 0 ? [`+${chips.overflow}`] : [])] as text, index (index)}
-      <span
-        data-testid="album-chip"
-        class="text-white-shadow max-w-full truncate rounded-full bg-black/50 px-2 text-xs/5 font-medium text-white"
-        >{text}</span
-      >
+    {#each chips.visible as name, index (index)}
+      <span data-testid="album-chip" class={pill}>
+        <Icon icon={mdiImageAlbum} size="12" flipped class="shrink-0" aria-hidden="true" />
+        <span class="truncate">{name}</span>
+      </span>
     {/each}
+    {#if chips.overflow > 0}
+      <span data-testid="album-chip" class={pill}>+{chips.overflow}</span>
+    {/if}
   </div>
 {/snippet}
 
@@ -78,14 +85,20 @@
       { 'scale-[0.85] rounded-xl': selected },
     ]}
   >
-    <!-- chips and owner share one bottom-right row; the left inset keeps clear of the favorite heart -->
+    <!-- bottom-right stack: owner pill on top, album chips at the bottom; the favorite heart only narrows it from the left -->
     <div
       data-testid="album-labels-row"
       class={[
-        'absolute inset-e-2 bottom-1 flex flex-wrap-reverse items-center justify-end gap-x-1',
+        'absolute inset-e-2 bottom-1 flex flex-col items-end gap-1',
         asset.isFavorite ? 'inset-s-10' : 'inset-s-2',
       ]}
     >
+      {#if owner}
+        <span data-testid="album-labels-owner" class={pill}>
+          <Icon icon={mdiAccount} size="12" class="shrink-0" aria-hidden="true" />
+          <span class="truncate">{owner.name}</span>
+        </span>
+      {/if}
       {#if chips.visible.length > 0}
         {#if withTooltip}
           <Tooltip text={chips.all.join(' · ')} bind:open>
@@ -96,15 +109,6 @@
         {:else}
           {@render chipList()}
         {/if}
-      {/if}
-      {#if owner}
-        <!-- same text style as upstream's owner badge in Thumbnail.svelte -->
-        <p
-          data-testid="album-labels-owner"
-          class="text-white-shadow max-w-[50%] truncate p-1 text-xs font-medium text-white"
-        >
-          {owner.name}
-        </p>
       {/if}
     </div>
   </div>

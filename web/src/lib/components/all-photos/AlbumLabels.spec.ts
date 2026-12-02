@@ -47,13 +47,24 @@ describe('AlbumLabels', () => {
     expect(container(baseElement)).toBeNull();
   });
 
-  it('shows the owner name next to the chips, bottom right', async () => {
+  it('stacks the owner pill above the chips, bottom right', async () => {
     const { baseElement } = await renderLabels({ withOwner: true });
     expect(ownerName(baseElement)?.textContent?.trim()).toBe('Anna');
-    expect(row(baseElement)).toContainElement(container(baseElement) as HTMLElement);
-    expect(row(baseElement)).toContainElement(ownerName(baseElement) as HTMLElement);
+    expect(row(baseElement)).toHaveClass('flex-col');
+    expect(row(baseElement)).toHaveClass('items-end');
     expect(row(baseElement)).toHaveClass('bottom-1');
-    expect(row(baseElement)).toHaveClass('justify-end');
+    // owner is the first item of the column, i.e. always on top of the chips
+    expect(row(baseElement)?.firstElementChild).toBe(ownerName(baseElement));
+    expect(row(baseElement)).toContainElement(container(baseElement) as HTMLElement);
+  });
+
+  it('renders the owner as a pill with a person icon and album chips with an album icon', async () => {
+    const { baseElement } = await renderLabels({ withOwner: true });
+    expect(ownerName(baseElement)).toHaveClass('rounded-full');
+    expect(ownerName(baseElement)).toHaveClass('bg-black/50');
+    expect(ownerName(baseElement)?.querySelector('svg')).not.toBeNull();
+    const chips = [...baseElement.querySelectorAll('[data-testid="album-chip"]')];
+    expect(chips.map((chip) => chip.querySelector('svg') !== null)).toEqual([true, true, false]);
   });
 
   it('shows the owner name for an asset without albums', async () => {

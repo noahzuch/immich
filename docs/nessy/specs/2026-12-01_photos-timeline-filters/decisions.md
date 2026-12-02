@@ -281,10 +281,14 @@ D-49: [accepted] **Performance budget confirmed: a time-bucket request with the 
 
 D-50: [accepted] **Spec accepted by the user on 2026-12-02** (`spec.html` in this directory, together with this journal).
 
-D-51: [accepted] **Supersedes the bottom-offset rule of D-15/D-31 (AC-28): chips and the owner name share one row at the bottom right — owner name rightmost in the owner-badge text style, chips to its left, wrapping upwards when they do not fit. While album labels are on, the chip overlay renders the owner name itself and the page passes an empty `albumUsers` to `<Timeline>`, so upstream's badge is not shown twice. A favorite heart only narrows the row from the left (`inset-s-10`); chips no longer move one row up.**
+D-51: [superseded-by D-53] **Supersedes the bottom-offset rule of D-15/D-31 (AC-28): chips and the owner name share one row at the bottom right — owner name rightmost in the owner-badge text style, chips to its left, wrapping upwards when they do not fit. While album labels are on, the chip overlay renders the owner name itself and the page passes an empty `albumUsers` to `<Timeline>`, so upstream's badge is not shown twice. A favorite heart only narrows the row from the left (`inset-s-10`); chips no longer move one row up.**
 - Chosen because: user feedback after the manual check — with owners hidden, a favorite's chips floated one row above the bottom edge ("ugly"); owners and albums belong together bottom right. Still no edit to `Thumbnail.svelte` (labels off → upstream badge unchanged).
 
 D-52: [accepted] **Refines D-16/D-38 (AC-31): the album tooltip is shown only when not all albums are visible, i.e. when the "+N" chip is shown.** Chosen because: user feedback — with all albums visible the tooltip repeats the chips.
+
+D-53: [accepted] **Supersedes D-51's single row: owner and album chips form one bottom-right stack with the owner pill on top and the chips below; the owner name gets the same translucent pill as the chips; owner and album chips carry small upstream sidebar icons (`mdiAccount`, `mdiImageAlbum` flipped, 12 px; none on "+N"). Kept from D-51: the overlay renders the owner while labels are on (upstream badge suppressed), and the favorite heart only narrows the stack from the left.**
+- Evaluated: owner below the chips vs. owner on top; icons at 12 px.
+- Chosen because: user feedback on the running stack — in one shared wrapping row the owner jumped between "after the chips" and "above them" depending on width; user picked owner on top and approved the icons ("Icons look great").
 
 ## Rejected Approaches
 

@@ -291,7 +291,7 @@ test('hiding asset owners hides the partner name (AC-34a)', async ({ data, route
   await expect.element(page.getByText('Pat Partner')).not.toBeInTheDocument();
 });
 
-test('with album labels on, the owner name is shown once, next to the chips', async ({
+test('with album labels on, the owner name is shown once, stacked with the chips', async ({
   data,
   router,
   render,
@@ -311,6 +311,6 @@ test('with album labels on, the owner name is shown once, next to the chips', as
   const owner = page.getByTestId('album-labels-owner').element();
   expect(owner.textContent?.trim()).toBe('Pat Partner');
   expect(
-    owner.closest('[data-testid="album-labels-row"]')?.querySelector('[data-testid="album-chip"]')?.textContent,
+    owner.closest('[data-testid="album-labels-row"]')?.querySelector('[data-testid="album-chip"]')?.textContent?.trim(),
   ).toBe('Trip');
 });
