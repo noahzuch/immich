@@ -147,6 +147,7 @@ export const createHandlers = (data: MockData): Handlers => {
       return { json: body.ids.map((id) => ({ id, success: true })) };
     },
 
+    getExploreData: () => ({ json: [] }),
     searchMemories: ({ params = {} }) => ({ json: data.memoryList(params) }),
     memoriesStatistics: () => ({ json: { total: data.memoryList().length } }),
     getMemory: ({ params }) => {
