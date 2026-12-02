@@ -38,6 +38,7 @@ export type TimelineAsset = {
   people: string[] | null;
   latitude?: number | null;
   longitude?: number | null;
+  albumIds?: string[];
 };
 
 export type MoveAsset = { asset: TimelineAsset; date: TimelineDate };
