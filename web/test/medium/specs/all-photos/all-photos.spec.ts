@@ -102,7 +102,7 @@ test.describe('/all-photos', () => {
   });
 
   test('display options and filter dialog drive the real router', async ({ page, data, app }) => {
-    const { inA, inB, loose } = seedAlbums(data);
+    const { albumB, inA, inB, loose } = seedAlbums(data);
     const allPhotosPage = createAllPhotos(page, app);
     await page.goto(allPhotos());
     await expect(app.timeline.thumbnails).toHaveCount(3);
@@ -114,6 +114,7 @@ test.describe('/all-photos', () => {
     await expect(allPhotosPage.chips(inB)).toHaveText(['Album B']);
 
     await allPhotosPage.applyAlbumFilter('Album B');
+    await expect(page).toHaveURL(allPhotos(`?labels=1&albums=${albumB.id}`));
     await expect(app.timeline.thumbnail(inB)).toBeVisible();
     await expect(app.timeline.thumbnails).toHaveCount(1);
     await expect(app.timeline.thumbnail(inA)).toHaveCount(0);
@@ -154,10 +155,10 @@ test.describe('/all-photos', () => {
     await expect(allPhotosPage.tooltip).toHaveText('Album 5 · Album 4 · Album 3 · Album 2 · Album 1');
   });
 
-  test('shows the names of partner and shared-album owners (AC-33)', async ({ page, data, app }) => {
+  test('shows the names of partner and shared-album owners (AC-33)', async ({ page, data, api, app }) => {
     const partner = factory.user({ name: 'Pat Partner' });
     const sharer = factory.user({ name: 'Sam Sharer' });
-    const own = asset(0);
+    const own = asset(0, { ownerId: data.user.id });
     const partnerAsset = asset(1, { ownerId: partner.id });
     const sharedAsset = asset(2, { ownerId: sharer.id });
     const sharedAlbum = factory.album({
@@ -176,6 +177,12 @@ test.describe('/all-photos', () => {
     await expect(allPhotosPage.ownerName(sharedAsset, 'Sam Sharer')).toBeVisible();
     await expect(app.timeline.thumbnail(own)).toBeVisible();
     await expect(allPhotosPage.ownerName(own, data.user.name)).toHaveCount(0);
+    // D-46: every foreign owner name comes from one getUser call per distinct owner id, never for the current user.
+    expect(api.getUser.calls).toHaveLength(2);
+    expect(api.getUser.calls).toEqual(
+      expect.arrayContaining([{ params: { id: partner.id } }, { params: { id: sharer.id } }]),
+    );
+    expect(api.getUser.calls).not.toContainEqual({ params: { id: data.user.id } });
   });
 
   test('loads an unknown owner once for all of their assets (AC-34)', async ({ page, data, api, app }) => {
