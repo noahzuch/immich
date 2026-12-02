@@ -2,6 +2,7 @@ import TestWrapper from '#lib/components/TestWrapper.svelte';
 import AlbumLabels from '#lib/components/all-photos/AlbumLabels.svelte';
 import { factory } from '#test/unit/factories.ts';
 import { render } from 'vitest-browser-svelte';
+import { page } from 'vitest/browser';
 import '../../../app.css';
 
 const albums = ['A2021', 'B2022', 'C2023', 'D2024', 'E2025'].map((albumName, i) =>
@@ -71,5 +72,40 @@ describe('AlbumLabels', () => {
   it('is not scaled when not selected', async () => {
     const { baseElement } = await renderLabels({});
     expect(root(baseElement)).not.toHaveClass('scale-[0.85]');
+  });
+});
+
+describe('AlbumLabels hover tooltip', () => {
+  // the overlay's parent element is the thumbnail cell in the real timeline
+  const renderInCell = async () => {
+    const { baseElement } = await renderLabels({});
+    return root(baseElement).parentElement!;
+  };
+  const move = (cell: HTMLElement, x: number, y: number) =>
+    cell.dispatchEvent(
+      new PointerEvent('pointermove', { clientX: x, clientY: y, pointerType: 'mouse', bubbles: true }),
+    );
+
+  it('shows all names while hovering the chips and hides on leave', async () => {
+    const cell = await renderInCell();
+    const rect = cell.querySelector('[data-testid="album-chips"]')!.getBoundingClientRect();
+    move(cell, rect.left + 2, rect.top + 2);
+    await expect.element(page.getByText('E2025 · D2024 · C2023 · B2022 · A2021')).toBeVisible();
+    cell.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
+    await expect.element(page.getByText('E2025 · D2024 · C2023 · B2022 · A2021')).not.toBeInTheDocument();
+  });
+
+  it('renders albums with identical names', async () => {
+    const twins = [factory.album({ id: 'x', albumName: 'Same' }), factory.album({ id: 'y', albumName: 'Same' })];
+    const { baseElement } = await render(TestWrapper, {
+      component: AlbumLabels,
+      componentProps: {
+        asset: factory.timelineAsset({ albumIds: ['x', 'y'] }),
+        albumsById: new Map(twins.map((a) => [a.id, a])),
+        showsOwner: false,
+        selected: false,
+      },
+    });
+    expect(chipTexts(baseElement)).toEqual(['Same', 'Same']);
   });
 });

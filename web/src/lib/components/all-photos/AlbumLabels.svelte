@@ -5,7 +5,6 @@
   import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import type { AlbumResponseDto } from '@immich/sdk';
   import { Tooltip } from '@immich/ui';
-  import { onMount } from 'svelte';
 
   type Props = {
     asset: TimelineAsset;
@@ -19,12 +18,13 @@
   const chips = $derived(getAlbumChips(asset.albumIds, albumsById));
   const offset = $derived(hasBottomBadge(asset, showsOwner) ? 'bottom-8' : 'bottom-1');
 
+  let root = $state<HTMLElement>();
   let container = $state<HTMLElement>();
   let open = $state(false);
 
-  // The overlay is pointer-transparent, so hover is tracked on the thumbnail cell (the parent element).
-  onMount(() => {
-    const cell = container?.parentElement ?? container?.closest('[data-testid="album-labels"]')?.parentElement;
+  // The overlay is pointer-transparent, so hover is tracked on the thumbnail cell (the overlay's parent element).
+  $effect(() => {
+    const cell = root?.parentElement;
     if (!cell) {
       return;
     }
@@ -45,12 +45,14 @@
     return () => {
       cell.removeEventListener('pointermove', onPointerMove);
       cell.removeEventListener('pointerleave', onPointerLeave);
+      open = false;
     };
   });
 </script>
 
 {#if chips.visible.length > 0}
   <div
+    bind:this={root}
     data-testid="album-labels"
     class={[
       'pointer-events-none absolute inset-0 transition-transform select-none',
@@ -65,7 +67,7 @@
           data-testid="album-chips"
           class="pointer-events-none absolute inset-s-2 inset-e-2 flex flex-wrap-reverse justify-end gap-1 {offset}"
         >
-          {#each chips.visible as name (name)}
+          {#each chips.visible as name, index (index)}
             <span
               data-testid="album-chip"
               class="text-white-shadow max-w-full truncate rounded-full bg-black/50 px-2 text-xs/5 font-medium text-white"

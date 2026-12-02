@@ -26,22 +26,22 @@ export const defaultAllPhotosState: AllPhotosState = {
   notInAlbum: false,
 };
 
-const parseBoolean = (value: string | null, fallback: boolean, trueValue: string, falseValue: string) => {
-  if (value === trueValue) {
+const parseBoolean = (value: string | null, fallback: boolean) => {
+  if (value === '1') {
     return true;
   }
-  if (value === falseValue) {
+  if (value === '0') {
     return false;
   }
   return fallback;
 };
 
 export const parseAllPhotosState = (params: URLSearchParams): AllPhotosState => ({
-  includeShared: parseBoolean(params.get(AllPhotosParam.Shared), true, '1', '0'),
-  showOwners: parseBoolean(params.get(AllPhotosParam.Owners), true, '1', '0'),
-  showLabels: parseBoolean(params.get(AllPhotosParam.Labels), false, '1', '0'),
+  includeShared: parseBoolean(params.get(AllPhotosParam.Shared), true),
+  showOwners: parseBoolean(params.get(AllPhotosParam.Owners), true),
+  showLabels: parseBoolean(params.get(AllPhotosParam.Labels), false),
   albumIds: (params.get(AllPhotosParam.Albums) ?? '').split(',').filter(Boolean),
-  notInAlbum: parseBoolean(params.get(AllPhotosParam.NotInAlbum), false, '1', '0'),
+  notInAlbum: parseBoolean(params.get(AllPhotosParam.NotInAlbum), false),
 });
 
 export const toAllPhotosUrl = (current: URL, state: AllPhotosState): URL => {

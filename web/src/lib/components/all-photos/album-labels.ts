@@ -14,7 +14,7 @@ export const getAlbumChips = (
     const album = albumsById.get(id);
     return album ? [album] : [];
   });
-  albums.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  albums.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id));
   const all = albums.map(({ albumName }) => albumName);
   const visible = all.slice(0, MAX_VISIBLE_CHIPS);
   return { visible, overflow: all.length - visible.length, all };

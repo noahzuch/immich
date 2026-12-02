@@ -491,7 +491,7 @@ export class MockData {
     const key = monthKey(timeBucket);
     const bucket = this.timelineAssets(filter).filter((asset) => monthKey(asset.fileCreatedAt) === key);
     return {
-      ...(filter.withAlbumIds ? { albumIds: bucket.map((asset) => this.albumIdsOf(asset.id)) } : {}),
+      ...(filter.withAlbumIds && { albumIds: bucket.map((asset) => this.albumIdsOf(asset.id)) }),
       id: bucket.map((asset) => asset.id),
       ownerId: bucket.map((asset) => asset.ownerId),
       ratio: bucket.map((asset) => (asset.width && asset.height ? asset.width / asset.height : 1)),
