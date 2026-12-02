@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>All photos – spec</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .chipmock .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-start; }
+  .chipmock .t2 { position: relative; height: 170px; border-radius: 6px; color: #fff; font-size: 12px; font-weight: 500;
+        background: linear-gradient(160deg, #8aa0b8, #44586e); flex: none; }
+  .chipmock .t2.w1 { width: 230px; } .chipmock .t2.w2 { width: 115px; } .chipmock .t2.w3 { width: 170px; }
+  .chipmock .t2.sel { transform: scale(.85); border-radius: 12px; }
+  .chipmock .sh { text-shadow: 0 0 3px rgba(0,0,0,.9); }
+  .chipmock .ico { position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 5px; border: 2px solid #fff; font-size: 10px; display: grid; place-items: center; }
+  .chipmock .heart { position: absolute; left: 8px; bottom: 7px; font-size: 18px; line-height: 18px; }
+  .chipmock .own { position: absolute; right: 8px; bottom: 6px; }
+  .chipmock .chips { position: absolute; left: 6px; right: 6px; display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; gap: 3px; }
+  .chipmock .chips.b0 { bottom: 6px; } .chipmock .chips.b1 { bottom: 30px; }
+  .chipmock .chip { background: rgba(0,0,0,.5); border-radius: 99px; padding: 0 7px; font-size: 11px; line-height: 18px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .chipmock .chip.more { background: rgba(255,255,255,.85); color: #1f2328; font-weight: 600; }
+  .chipmock .pop { position: absolute; right: -6px; bottom: 52px; transform: translateX(60%); background: var(--card); color: var(--fg); border: 1px solid var(--border);
+         border-radius: 8px; padding: 6px 10px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.25); z-index: 5; min-width: 150px; }
+  .chipmock .pop b { display: block; margin-bottom: 2px; }
+  .chipmock .cursor { position: absolute; right: 22px; bottom: 34px; font-size: 16px; z-index: 6; }
+  .chipmock .cap { color: var(--muted); font-size: 0.8rem; margin: 4px 0 14px; max-width: 230px; }
+</style>
+<style>
+  .spec-modal .modal { width: 340px; background: var(--card); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,.18); overflow: hidden; font-size: 14px; flex: none; }
+  .spec-modal .modal .hd { display: flex; align-items: center; gap: 8px; padding: 14px 16px 6px; font-weight: 600; font-size: 16px; }
+  .spec-modal .modal .search { margin: 6px 16px 4px; border: none; border-bottom: 3px solid var(--border); background: transparent; color: var(--fg); padding: 4px 2px; font-size: 16px; width: calc(100% - 32px); }
+  .spec-modal .modal .sec { padding: 8px 16px 2px; font-size: 11px; color: var(--muted); letter-spacing: .04em; }
+  .spec-modal .modal .it { display: flex; align-items: center; gap: 10px; padding: 6px 16px; }
+  .spec-modal .modal .it.sel { background: var(--accent-soft); }
+  .spec-modal .modal .th { width: 40px; height: 40px; border-radius: 9px; background: linear-gradient(160deg, #8aa0b8, #44586e); flex: none; }
+  .spec-modal .modal .nm { flex: 1; } .spec-modal .modal .nm small { display: block; color: var(--muted); font-size: 12px; }
+  .spec-modal .modal .cc { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border); flex: none; }
+  .spec-modal .modal .it.sel .cc { background: var(--accent); border-color: var(--accent); }
+  .spec-modal .modal .cb { width: 18px; height: 18px; border-radius: 4px; border: 2px solid var(--muted); flex: none; }
+  .spec-modal .modal .cb.on { background: var(--accent); border-color: var(--accent); }
+  .spec-modal .modal .ft { display: flex; justify-content: space-between; padding: 10px 16px 14px; border-top: 1px solid var(--border); margin-top: 6px; }
+  .spec-modal .modal .b { border: 1px solid var(--border); border-radius: 99px; padding: 3px 14px; font-size: 13px; }
+  .spec-modal .modal .b.p { background: var(--accent); color: var(--card); border-color: var(--accent); }
+  .spec-modal .modal .list { max-height: 260px; overflow: hidden; }
+  .pair { display: flex; gap: 18px; flex-wrap: wrap; }
+</style>
+<style>
+.hdrmock .frame { border: 1px solid var(--border); border-radius: 10px; background: var(--card); position: relative; }
+.hdrmock .frame.desk { width: 100%; max-width: 760px; }
+.hdrmock .frame.phone { width: 340px; }
+.hdrmock .hdr { display: flex; align-items: center; justify-content: space-between; height: 52px; padding: 0 12px; border-bottom: 1px solid var(--border); gap: 8px; }
+.hdrmock .hdr .ttl { font-weight: 600; white-space: nowrap; }
+.hdrmock .hdr .bs { display: flex; gap: 4px; align-items: center; }
+.hdrmock .ib { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 16px; color: var(--muted); position: relative; }
+.hdrmock .ib.open { background: var(--accent-soft); color: var(--accent); }
+.hdrmock .dot::after { content: ''; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.hdrmock .grid { display: flex; gap: 4px; padding: 8px; flex-wrap: wrap; }
+.hdrmock .th { position: relative; width: 104px; height: 80px; border-radius: 6px; background: linear-gradient(160deg, #8aa0b8, #44586e); color: #fff; font-size: 11px; }
+.hdrmock .phone .th { width: 74px; height: 74px; }
+.hdrmock .th .o { position: absolute; right: 5px; bottom: 3px; font-weight: 600; text-shadow: 0 0 3px #000; }
+.hdrmock .th .ch { position: absolute; right: 5px; bottom: 20px; display: flex; gap: 2px; }
+.hdrmock .th .ch span { background: rgba(0,0,0,.5); border-radius: 99px; padding: 0 5px; font-size: 9px; line-height: 14px; }
+.hdrmock .menu { position: absolute; right: 8px; top: 48px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.2); padding: 6px 0; font-size: 13px; z-index: 3; min-width: 210px; }
+.hdrmock .menu div { padding: 7px 14px; display: flex; gap: 10px; align-items: center; }
+.hdrmock .lbl { font-size: 12px; color: var(--muted); margin: 12px 0 4px; }
+.hdrmock .spacer { height: 70px; }
+.hdrmock .pair { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+.hdrmock .dlg { width: 330px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); box-shadow: 0 8px 28px rgba(0,0,0,.18); font-size: 14px; }
+.hdrmock .dlg .h { display: flex; gap: 8px; align-items: center; font-weight: 600; font-size: 16px; padding: 14px 16px 4px; }
+.hdrmock .dlg .s { font-size: 11px; color: var(--muted); padding: 12px 16px 4px; letter-spacing: .04em; }
+.hdrmock .dlg .r { display: flex; justify-content: space-between; align-items: center; padding: 5px 16px; }
+.hdrmock .dlg .r small { display: block; color: var(--muted); font-size: 12px; }
+.hdrmock .dlg .c { width: 17px; height: 17px; border: 2px solid var(--muted); border-radius: 4px; flex: none; }
+.hdrmock .dlg .c.on { background: var(--accent); border-color: var(--accent); }
+.hdrmock .dlg .sep { border-top: 1px solid var(--border); margin: 8px 16px 0; }
+.hdrmock .dlg .ft { display: flex; justify-content: space-between; padding: 12px 16px 14px; border-top: 1px solid var(--border); margin-top: 10px; }
+.hdrmock .dlg .bt { border: 1px solid var(--border); border-radius: 99px; padding: 3px 14px; font-size: 13px; }
+.hdrmock .dlg .bt.p { background: var(--accent); color: var(--card); border-color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+<h1>Spec — "All photos" timeline (album filter, album labels, shared assets)</h1>
+<p class="sub">Status: <span class="tag done">accepted 2026-12-02</span> · Decision journal: <code>decisions.md</code> (same directory) — on ambiguity, check there first.</p>
+
+<h2>Goal</h2>
+<p>Give the user one web timeline of every asset they can access — their own, their partners', and assets in albums shared with them — and let them organise it: filter by albums (multi-select, or "not in any album"), see which albums each asset belongs to, and recognise assets that are not their own. The upstream Photos page stays unchanged.</p>
+
+<h2>Context</h2>
+<ul>
+  <li>First custom feature of the <code>noahzuch/immich</code> fork (patch stack on upstream release tags; fork-setup D-13: feature style decided per feature).</li>
+  <li>Business split: <strong>Photos</strong> = "your photos" like a phone gallery; <strong>All photos</strong> = explore and organise everything you can access.</li>
+  <li>Usage: browsing including shared assets is an everyday need; album filter and labels are used occasionally for curation.</li>
+  <li>Constraints: API changes additive only (official mobile app); no DB schema changes/migrations without asking; new UI strings in <code>en.json</code> + <code>de.json</code>; stay as close to existing immich UI as possible.</li>
+  <li>Upstream's <code>&lt;Timeline&gt;</code> component already offers the needed hooks: <code>options</code> (passed to the timeline API), <code>albumUsers</code> (owner-name badge), <code>customThumbnailLayout</code> (per-thumbnail overlay), <code>children</code> (content above the timeline).</li>
+</ul>
+
+<h2>Design</h2>
+
+<h3>1. Page and entry point</h3>
+<ul>
+  <li>New fork page <strong>"All photos"</strong> (i18n key <code>all_photos</code>: "All photos" / "Alle Fotos") at <code>/all-photos</code>, built from upstream's <code>&lt;Timeline&gt;</code> (date grouping, scrubber, asset viewer, selection). No memories carousel.</li>
+  <li>No sidebar entry. Entry point is a new <strong>first section on the Explore page</strong>, above People, following the Explore "Recently added" row markup: heading "All photos", "View all" link, and one row with the 12 newest assets of the All-photos scope (top of the timeline by date taken, default scope incl. shared albums) as a flat list, like "Recently added"; the month grouping only appears on the page behind "View all". Clicking any thumbnail or "View all" opens <code>/all-photos</code> (timeline from the top). The heading and "View all" are always shown; the thumbnail row is simply empty when there are no assets or loading failed; the rest of Explore is unaffected.</li>
+  <li>Section data: <code>getTimeBuckets</code> + <code>getTimeBucket</code> for the newest buckets until 12 assets are collected (at most 3 bucket requests), with the page's default options, preloaded in <code>explore/+page.ts</code> together with the other Explore data (one extra entry in its <code>Promise.all</code>) — no skeleton, no layout jump. This promise catches its own errors and resolves to "no data", so a failing request never breaks the other Explore sections.</li>
+  <li>The section markup is a fork component that receives the preloaded data; the Explore page gets an import and the tag.</li>
+  <li>The selection/bulk-action bar mirrors the Photos page's bar.</li>
+</ul>
+<svg class="dia" viewBox="0 0 900 175" role="img" aria-label="Entry point via Explore">
+  <defs><marker id="s1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+  <rect class="box up" x="15" y="62" width="140" height="50" rx="8"/><text class="t c" x="85" y="83">Sidebar</text><text class="s c" x="85" y="101">"Explore" entry</text>
+  <rect class="box up" x="195" y="62" width="150" height="50" rx="8"/><text class="t c" x="270" y="83">Explore page</text><text class="s c" x="270" y="101">upstream, small edits</text>
+  <rect class="box hl" x="395" y="20" width="270" height="50" rx="8"/><text class="t c" x="530" y="41">1st section: All photos</text><text class="s c" x="530" y="59">top of timeline · any click opens page</text>
+  <rect class="box up" x="395" y="105" width="270" height="50" rx="8"/><text class="t c" x="530" y="126">People · Places · Memories · Recently added</text><text class="s c" x="530" y="144">unchanged</text>
+  <rect class="box hl" x="715" y="20" width="170" height="50" rx="8"/><text class="t c" x="800" y="41">/all-photos</text><text class="s c" x="800" y="59">timeline page</text>
+  <path class="ln" d="M155 87 H193" marker-end="url(#s1)"/>
+  <path class="ln" d="M345 80 L393 47" marker-end="url(#s1)"/>
+  <path class="ln" d="M345 95 L393 128" marker-end="url(#s1)"/>
+  <path class="ln" d="M665 45 H713" marker-end="url(#s1)"/><text class="l c" x="689" y="37">View all</text>
+</svg>
+<p class="legend">Dashed accent border = upstream (unchanged or minimally edited) · filled = new fork code.</p>
+<p class="borrow"><strong>Borrowed from:</strong> Photos page <code>routes/(user)/photos/[[assetId=id]]/+page.svelte</code> (composition of <code>UserPageLayout</code> + <code>&lt;Timeline&gt;</code> + selection bar); route shape <code>[[photos=photos]]/[[assetId=id]]</code> like Favorites/Archive; Explore section = markup of the "Recently added" row in <code>routes/(user)/explore/+page.svelte</code>.</p>
+
+<h3>2. Header and view state</h3>
+<div class="hdrmock"><div class="frame desk">
+  <div class="hdr"><span class="ttl">All photos</span><span class="bs"><span class="ib dot" title="Filters">⚙︎</span><span class="ib open" title="Display">👁</span></span></div>
+  <div class="menu"><div>👁 View asset owners</div><div>🏷 Show album labels</div></div>
+  <div class="grid">
+    <div class="th"><span class="ch"><span>Family</span></span></div>
+    <div class="th"><span class="ch"><span>Vacation</span><span>+2</span></span><span class="o">Anna</span></div>
+    <div class="th"></div>
+    <div class="th"><span class="o">Ben</span></div>
+    <div class="th"><span class="ch"><span>Garden</span></span></div>
+    <div class="th"></div>
+  </div>
+  <div class="spacer"></div>
+</div>
+<div class="frame phone">
+  <div class="hdr"><span class="ttl">All photos</span><span class="bs"><span class="ib dot">⚙︎</span><span class="ib">👁</span></span></div>
+  <div class="grid"><div class="th"></div><div class="th"><span class="o">Anna</span></div><div class="th"></div><div class="th"></div></div>
+</div>
+</div>
+<ul>
+  <li>Header via <code>UserPageLayout</code> <code>title</code> + <code>buttons</code>: title "All photos" and exactly two icon buttons — <strong>Filter</strong> (<code>IconButton</code>, <code>mdiTune</code>, accessible label <code>filters</code>, indicator dot while the filter deviates from its default) and <strong>Display options</strong> (<code>IconButton</code>, <code>mdiEyeOutline</code>, label <code>display_options</code>). Works unchanged on phone widths.</li>
+  <li>Display options opens a <code>ButtonContextMenu</code> with two toggling items: "View asset owners" ↔ "Hide asset owners" (upstream keys and icons of the album page) and "Show album labels" ↔ "Hide album labels".</li>
+  <li>All view state lives in URL query parameters (keys defined in a fork file); nothing is stored in browser storage or user preferences. Defaults: include shared albums <strong>on</strong>, owner names <strong>on</strong>, album labels off, no album filter. The URL records only deviations: <code>shared=0</code>, <code>owners=0</code>, <code>labels=1</code>, <code>albums=&lt;id&gt;,&lt;id&gt;</code>, <code>notInAlbum=1</code>.</li>
+</ul>
+<p class="borrow"><strong>Borrowed from:</strong> header: <code>UserPageLayout</code> <code>title</code>/<code>buttons</code> as on the Favorites and People pages; filter button: People page <code>IconButton</code> (<code>mdiTune</code>, <code>indicator</code>) in <code>routes/(user)/people/+page.svelte</code>; display menu: the album page's <code>ButtonContextMenu</code> with the "View/Hide asset owners" <code>MenuOption</code> (<code>routes/(user)/albums/[albumId=id]/…/+page.svelte</code>); eye icon as in "Show &amp; hide people"; URL state: People page <code>handleFilter</code> (<code>goto(url, { reset: false })</code>).</p>
+
+<h3>3. Scope and filter semantics</h3>
+<svg class="dia" viewBox="0 0 900 330" role="img" aria-label="Scope and filter semantics">
+  <defs><marker id="s2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+  <text class="g" x="15" y="22">1 · SCOPE — WHOSE ASSETS</text>
+  <rect class="box" x="60" y="32" width="330" height="50" rx="8"/><text class="t c" x="225" y="53">own + partner assets</text><text class="s c" x="225" y="71">always</text>
+  <rect class="box opt" x="510" y="32" width="330" height="50" rx="8"/><text class="t c" x="675" y="53">+ assets in albums shared with me</text><text class="s c" x="675" y="71">when "Include shared albums" is on (default) · non-deleted albums, I am a member</text>
+  <text class="g" x="15" y="118">2 · ALBUM FILTER — WHICH OF THEM</text>
+  <rect class="box hl" x="250" y="128" width="400" height="46" rx="8"/><text class="t c" x="450" y="149">album filter narrows the scope</text><text class="s c" x="450" y="166">never widens it</text>
+  <path class="ln" d="M225 82 L380 126" marker-end="url(#s2)"/>
+  <path class="ln" d="M675 82 L520 126" marker-end="url(#s2)"/>
+  <rect class="box" x="10" y="235" width="205" height="62" rx="8"/><text class="t c" x="112" y="258">nothing set</text><text class="s c" x="112" y="278">all assets in scope</text>
+  <rect class="box" x="235" y="235" width="205" height="62" rx="8"/><text class="t c" x="337" y="258">albums A, B checked</text><text class="s c" x="337" y="278">in A OR in B</text>
+  <rect class="box" x="460" y="235" width="205" height="62" rx="8"/><text class="t c" x="562" y="258">"Not in any album"</text><text class="s c" x="562" y="278">in no album I can see</text>
+  <rect class="box" x="685" y="235" width="205" height="62" rx="8"/><text class="t c" x="787" y="258">both</text><text class="s c" x="787" y="278">in A OR in B OR in no album</text>
+  <path class="ln" d="M450 174 L112 233" marker-end="url(#s2)"/>
+  <path class="ln" d="M450 174 L337 233" marker-end="url(#s2)"/>
+  <path class="ln" d="M450 174 L562 233" marker-end="url(#s2)"/>
+  <path class="ln" d="M450 174 L787 233" marker-end="url(#s2)"/>
+</svg>
+<ul>
+  <li>Scope first, filter narrows: the filter option "Include shared albums" (plus partners, always included) decides <em>whose</em> assets; the album selection decides <em>which</em> of them. A shared-with-me album checked while shared albums are excluded shows only own/partner assets in it.</li>
+  <li>Album filter is include-only: plain checkboxes, OR across checked albums.</li>
+  <li>"Not in any album" = in no non-deleted album the user can see (owned, or shared with the user). Combined with checked albums the result is the union.</li>
+  <li>The filter list shows all albums the user can see (own and shared-with-me), loaded from <code>GET /albums</code>.</li>
+</ul>
+<p class="borrow"><strong>Borrowed from:</strong> shared scope: <code>inSharedAlbum</code> (<code>server/src/utils/database.ts</code>, used by person timelines in <code>asset.repository.ts</code>) and <code>withPartners</code> handling in <code>timeline.service.ts</code>; OR semantics: <code>IdsFilter.any</code> of the structured search filter (<code>search.dto.ts</code>, <code>albumIdsPredicates</code>); "Not in any album": search's <code>isNotInAlbum</code> option and its label <code>not_in_any_album</code> (semantics narrowed to visible albums).</p>
+
+<h3>4. "Not mine" marker</h3>
+<ul>
+  <li>Reuses upstream's owner-name badge: the page passes <code>albumUsers</code> = all other users whose assets can appear (partners, owners of albums shared with me), never the current user. Each asset not owned by the user shows its owner's name bottom-right (as on shared album pages with "View asset owners").</li>
+  <li>Controlled by "View/Hide asset owners" in the Display options menu; on by default, independent of the shared filter — partner assets are labelled as well.</li>
+  <li>The user list is derived from the loaded assets: the page collects the distinct <code>ownerId</code>s of the loaded timeline assets (minus the current user) and resolves each once via a cached <code>getUser(id)</code> query (<code>GET /users/:id</code>, readable by any logged-in user). One request per distinct owner, never per thumbnail; independent of the album list. The time-bucket API returns only a per-asset <code>ownerId</code> array, so deduplication happens on the client.</li>
+</ul>
+<div class="mock"><div class="grid">
+  <div class="thumb"></div>
+  <div class="thumb"><span class="owner">Anna</span></div>
+  <div class="thumb"></div>
+  <div class="thumb"><span class="owner">Partner</span></div>
+</div></div>
+<p class="borrow"><strong>Borrowed from:</strong> owner-name badge of <code>Thumbnail.svelte</code> driven by <code>&lt;Timeline albumUsers&gt;</code>, as used by the album page's "View asset owners" (<code>routes/(user)/albums/[albumId=id]/…/+page.svelte</code>).</p>
+
+<h3>5. Album labels — data source</h3>
+<ul>
+  <li>Album membership arrives with the timeline's month loads: an optional request flag (e.g. <code>withAlbumIds</code>, modelled on <code>withCoordinates</code>) adds an optional per-asset array of album ids — only albums the user can see — to the time-bucket response.</li>
+  <li>The web maps ids to names with the album list from <code>GET /albums</code> (same list as the filter).</li>
+</ul>
+<p class="borrow"><strong>Borrowed from:</strong> optional per-asset arrays <code>city</code>/<code>country</code>/<code>latitude</code>/<code>longitude</code> behind <code>withCoordinates</code> in <code>time-bucket.dto.ts</code>; mapping in <code>TimelineMonth.addAssets</code> (<code>timeline-month.svelte.ts</code>).</p>
+
+<h3>6. Architecture and API</h3>
+<p>Server changes are additive optional parameters on upstream's time-bucket endpoints; the web side is new fork files that plug into upstream's <code>&lt;Timeline&gt;</code>, plus a few minimal wiring edits.</p>
+<svg class="dia" viewBox="0 0 900 455" role="img" aria-label="Architecture overview">
+  <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+  <rect class="grp" x="5" y="5" width="600" height="445" rx="10"/>
+  <text class="g" x="18" y="26">WEB — FORK CODE (NEW FILES)</text>
+  <rect class="grp" x="620" y="5" width="275" height="445" rx="10"/>
+  <text class="g" x="633" y="26">SERVER — UPSTREAM CODE,</text>
+  <text class="g" x="633" y="42">ADDITIVE PARAMS</text>
+
+  <rect class="box up" x="20" y="55" width="170" height="50" rx="8"/>
+  <text class="t c" x="105" y="76">Explore page</text>
+  <text class="s c" x="105" y="94">upstream, small edits</text>
+
+  <rect class="box hl" x="230" y="55" width="350" height="50" rx="8"/>
+  <text class="t c" x="405" y="76">AllPhotosExploreSection</text>
+  <text class="s c" x="405" y="94">first section: heading · View all · newest thumbnails</text>
+
+  <rect class="box hl" x="230" y="140" width="350" height="55" rx="8"/>
+  <text class="t c" x="405" y="163">/all-photos page</text>
+  <text class="s c" x="405" y="182">header: Filter · Display options</text>
+
+  <rect class="box hl" x="20" y="245" width="170" height="55" rx="8"/>
+  <text class="t c" x="105" y="268">AllPhotosFilterModal</text>
+  <text class="s c" x="105" y="286">album checkboxes</text>
+
+  <rect class="box hl" x="210" y="245" width="170" height="55" rx="8"/>
+  <text class="t c" x="295" y="268">bulk-action bar</text>
+  <text class="s c" x="295" y="286">copied from Photos</text>
+
+  <rect class="box up" x="400" y="245" width="180" height="55" rx="8"/>
+  <text class="t c" x="490" y="268">&lt;Timeline&gt;</text>
+  <text class="s c" x="490" y="286">upstream, reused unchanged</text>
+
+  <rect class="box hl" x="400" y="335" width="180" height="45" rx="8"/>
+  <text class="t c" x="490" y="355">AlbumLabels overlay</text>
+  <text class="s c" x="490" y="371">customThumbnailLayout</text>
+
+  <rect class="box up" x="640" y="215" width="240" height="125" rx="8"/>
+  <text class="t" x="655" y="238">GET /timeline/buckets</text>
+  <text class="t" x="655" y="256">GET /timeline/bucket</text>
+  <text class="s" x="655" y="280">+ albumIds[] · isNotInAlbum</text>
+  <text class="s" x="655" y="298">+ withSharedAlbums</text>
+  <text class="s" x="655" y="316">+ withAlbumIds → albumIds[][]</text>
+
+  <rect class="box up" x="640" y="375" width="240" height="45" rx="8"/>
+  <text class="t c" x="760" y="395">GET /albums</text>
+  <text class="s c" x="760" y="411">unchanged</text>
+
+  <path class="ln" d="M190 80 H228" marker-end="url(#a1)"/>
+  <path class="ln" d="M405 105 V138" marker-end="url(#a1)"/>
+  <text class="l" x="412" y="126">View all</text>
+  <path class="ln" d="M290 195 L110 243" marker-end="url(#a1)"/>
+  <path class="ln" d="M330 195 L298 243" marker-end="url(#a1)"/>
+  <path class="ln" d="M480 195 L488 243" marker-end="url(#a1)"/>
+  <path class="ln" d="M490 300 V333" marker-end="url(#a1)"/>
+  <path class="ln" d="M580 272 H638" marker-end="url(#a1)"/>
+  <text class="l" x="583" y="264">months</text>
+  <path class="ln" d="M105 300 V438 H760 V422" marker-end="url(#a1)"/>
+  <text class="l" x="112" y="432">getAllAlbumsQuery — one cached request, shared</text>
+  <path class="ln dot" d="M580 362 L638 392" marker-end="url(#a1)"/>
+  <text class="l" x="586" y="395">id → name</text>
+</svg>
+<p class="legend">Dashed accent border = upstream code (reused or minimally edited) · filled = new fork code.</p>
+
+
+<h4>Server API (additive)</h4>
+<table>
+  <tr><th>Parameter on <code>GET /timeline/buckets</code> and <code>GET /timeline/bucket</code></th><th>Meaning</th></tr>
+  <tr><td><code>albumIds</code> (uuid[], optional)</td><td>"in any of these albums": asset is in at least one of them; each id requires <code>AlbumRead</code> access. Sent as repeated query params; the zod DTO normalises a single value to an array.</td></tr>
+  <tr><td><code>isNotInAlbum</code> (bool, optional)</td><td>"in no album the user can see": asset is in no non-deleted album owned by or shared with the user; combined with <code>albumIds</code> → union</td></tr>
+  <tr><td><code>withSharedAlbums</code> (bool, optional)</td><td>same name and meaning as upstream's map API: owner scope = own + partners (as requested) <strong>OR</strong> asset is in a non-deleted album where the user is a member</td></tr>
+  <tr><td><code>withAlbumIds</code> (bool, optional)</td><td>bucket response gets optional <code>albumIds: string[][]</code> — per asset, only albums the user can see</td></tr>
+</table>
+<p class="borrow"><strong>Borrowed from:</strong> parameter naming of upstream's time-bucket and map DTOs — <code>withSharedAlbums</code> / <code>withPartners</code> (<code>server/src/dtos/map.dto.ts</code>), <code>withCoordinates</code> (enrichment, <code>time-bucket.dto.ts</code>), <code>isNotInAlbum</code> / <code>albumIds</code> (<code>search.dto.ts</code>).</p>
+<p>Visibility stays <code>timeline</code> (assets others archived stay hidden). Implementation reuses <code>inSharedAlbum</code> and the any-album predicate in <code>server/src/utils/database.ts</code>.</p>
+<h4>Request flow</h4>
+<svg class="dia" viewBox="0 0 900 360" role="img" aria-label="Request sequence">
+  <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+  <rect class="box hl" x="50" y="15" width="160" height="36" rx="8"/><text class="t c" x="130" y="38">/all-photos page</text>
+  <rect class="box up" x="370" y="15" width="160" height="36" rx="8"/><text class="t c" x="450" y="38">&lt;Timeline&gt;</text>
+  <rect class="box up" x="690" y="15" width="160" height="36" rx="8"/><text class="t c" x="770" y="38">Server</text>
+  <line class="life" x1="130" y1="51" x2="130" y2="345"/>
+  <line class="life" x1="450" y1="51" x2="450" y2="345"/>
+  <line class="life" x1="770" y1="51" x2="770" y2="345"/>
+
+  <path class="ln" d="M130 80 H768" marker-end="url(#a2)"/><text x="140" y="74">GET /albums — via getAllAlbumsQuery (usually already cached by the sidebar)</text>
+  <path class="ln dot" d="M770 105 H132" marker-end="url(#a2)"/><text class="s" x="560" y="99">all albums I can see (id, name, shared, owner)</text>
+
+  <path class="ln" d="M130 145 H448" marker-end="url(#a2)"/><text class="s" x="140" y="139">options: withSharedAlbums, albumIds?, isNotInAlbum?, withAlbumIds?</text>
+
+  <path class="ln" d="M450 185 H768" marker-end="url(#a2)"/><text x="460" y="179">GET /timeline/buckets?…</text>
+  <path class="ln dot" d="M770 210 H452" marker-end="url(#a2)"/><text class="s" x="600" y="204">[{timeBucket, count}]</text>
+
+  <path class="ln" d="M450 250 H768" marker-end="url(#a2)"/><text x="460" y="244">GET /timeline/bucket?… (per visible month)</text>
+  <path class="ln dot" d="M770 275 H452" marker-end="url(#a2)"/><text class="s" x="545" y="269">id[], ownerId[], …, albumIds[][] (if withAlbumIds)</text>
+
+  <rect class="box" x="300" y="300" width="300" height="36" rx="6"/>
+  <text class="s c" x="450" y="322">render thumbnails · overlay maps albumIds → names</text>
+</svg>
+<h4>Album list on the web</h4>
+<svg class="dia" viewBox="0 0 900 250" role="img" aria-label="Shared album cache">
+  <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+  <rect class="box up" x="20" y="20" width="200" height="44" rx="8"/><text class="t c" x="120" y="40">Sidebar: RecentAlbums</text><text class="s c" x="120" y="56">upstream</text>
+  <rect class="box hl" x="20" y="80" width="200" height="44" rx="8"/><text class="t c" x="120" y="100">AllPhotosFilterModal</text><text class="s c" x="120" y="116">checkbox list</text>
+  <rect class="box hl" x="20" y="140" width="200" height="44" rx="8"/><text class="t c" x="120" y="160">AlbumLabels (every thumbnail)</text><text class="s c" x="120" y="176">id → name lookup</text>
+  <rect class="box up" x="330" y="90" width="250" height="70" rx="8"/><text class="t c" x="455" y="115">TanStack Query cache</text><text class="s c" x="455" y="133">key ['albums'] · getAllAlbumsQuery()</text><text class="s c" x="455" y="149">staleTime ∞ · invalidated by album mutations</text>
+  <rect class="box up" x="680" y="100" width="200" height="50" rx="8"/><text class="t c" x="780" y="121">GET /albums</text><text class="s c" x="780" y="139">1× per session / change</text>
+  <path class="ln" d="M220 42 L328 105" marker-end="url(#a3)"/>
+  <path class="ln" d="M220 102 L328 118" marker-end="url(#a3)"/>
+  <path class="ln" d="M220 162 L328 135" marker-end="url(#a3)"/>
+  <path class="ln" d="M580 125 H678" marker-end="url(#a3)"/>
+</svg>
+<ul>
+  <li>The album list comes from upstream's cached <code>getAllAlbumsQuery()</code> (TanStack Query, key <code>['albums']</code>): one <code>GET /albums</code>, typically already cached by the sidebar's recent-albums dropdown. Filter modal and label overlay (derived <code>id → album</code> map) read from it; no own fetching or caching.</li>
+  <li>Freshness: upstream album mutations call <code>invalidateAlbums()</code>.</li>
+  <li>Album membership changes are applied to the data, never to the chips directly: on upstream's <code>AlbumAddAssets</code> / <code>AlbumRemoveAssets</code> events the page updates <code>albumIds</code> of the affected assets via <code>timelineManager.update(ids, cb)</code>; chips re-render from the data. Assets that no longer match the active filter are then removed with <code>timelineManager.removeAssets(ids)</code>.</li>
+  <li><code>withAlbumIds</code> is requested whenever album labels <strong>or</strong> an album filter is active, so <code>albumIds</code> is available for both.</li>
+</ul>
+<p class="borrow"><strong>Borrowed from:</strong> album cache <code>getAllAlbumsQuery</code> / <code>invalidateAlbums</code> (<code>lib/queries/album.query.ts</code>), as used by the sidebar's <code>RecentAlbums</code> and the "Add to album" picker; events <code>AlbumAddAssets</code> / <code>AlbumRemoveAssets</code> of <code>eventManager</code>, as consumed by <code>TimelineManager</code>.</p>
+<h4>Upstream files touched</h4>
+<table>
+  <tr><th>Side</th><th>File</th><th>Edit</th></tr>
+  <tr><td>Web</td><td><code>routes/(user)/explore/+page.svelte</code></td><td>+2 lines (import, section tag above People)</td></tr>
+  <tr><td>Web</td><td><code>routes/(user)/explore/+page.ts</code></td><td>~3 lines: preload the section data in the existing <code>Promise.all</code></td></tr>
+  <tr><td>Web</td><td><code>lib/route.ts</code></td><td><code>allPhotos()</code> helper</td></tr>
+  <tr><td>Web</td><td><code>lib/managers/timeline-manager/timeline-month.svelte.ts</code> + <code>types.ts</code></td><td>~3 lines: carry optional <code>albumIds</code> into <code>TimelineAsset</code></td></tr>
+  <tr><td>Server</td><td><code>dtos/time-bucket.dto.ts</code></td><td>4 optional query params, 1 optional response array</td></tr>
+  <tr><td>Server</td><td><code>services/timeline.service.ts</code></td><td>access checks (AlbumRead for <code>albumIds</code>)</td></tr>
+  <tr><td>Server</td><td><code>repositories/asset.repository.ts</code></td><td>filters in <code>getTimeBuckets</code> + <code>getTimeBucket</code>, reusing <code>inSharedAlbum</code> and the any-album predicate</td></tr>
+  <tr><td>Generated</td><td><code>open-api/immich-openapi-specs.json</code>, <code>packages/sdk/</code>, <code>server/src/queries/*.sql</code></td><td>regenerated (<code>mise //:open-api</code>, <code>mise //:sql</code>); the Dart client is generated in CI, not committed</td></tr>
+</table>
+<p>For a possible contribute-back PR of the album filter, the <code>withSharedAlbums</code> part must be removed (upstream "Sharing" is feature-frozen).</p>
+
+
+<h3>7. Album label chips</h3>
+<div class="chipmock"><div class="row">
+  <div>
+    <div class="t2 w1"><div class="ico">▶</div>
+      <div class="chips b1"><span class="chip">Best of</span><span class="chip">Family</span><span class="chip more">+3</span></div>
+      <div class="own sh">Anna</div></div>
+    <p class="cap">Owner name present → chips one row above. Two albums + "+3" overflow chip.</p>
+  </div>
+  <div>
+    <div class="t2 w2">
+      <div class="chips b1"><span class="chip">Vacation 2025</span><span class="chip more">+1</span></div>
+      <div class="heart">♥</div></div>
+    <p class="cap">Favorite → one row above. Narrow portrait.</p>
+  </div>
+  <div>
+    <div class="t2 w3">
+      <div class="chips b0"><span class="chip">Family</span><span class="chip">Vacation 2025</span></div></div>
+    <p class="cap">No badge → right at the bottom.</p>
+  </div>
+  <div>
+    <div class="t2 w3" style="overflow:visible">
+      <div class="chips b0"><span class="chip">Best of</span><span class="chip">Family</span><span class="chip more">+3</span></div>
+      <div class="pop">Vacation 2025 · Family · Christmas 2024 · Garden · Best of</div>
+      <div class="cursor">🖱</div></div>
+    <p class="cap">Hover over the chips → upstream Tooltip with all album names in one line.</p>
+  </div>
+</div>
+
+</div>
+<ul>
+  <li>When album labels are on, each thumbnail shows its albums as chips: owner-badge text style (<code>text-xs font-medium text-white</code>, <code>text-white-shadow</code>) on a small translucent dark pill — the pill background is the only new styling. Rendered via <code>customThumbnailLayout</code> — no edit to <code>Thumbnail.svelte</code>.</li>
+  <li>Shows at most the first two albums (in the order below) plus a "+N" chip when the asset is in more albums. Plain CSS flex-wrap layout, anchored bottom-right, right-aligned, wrapping upwards — 1 to 3 rows, no layout measuring. The chip area has a limited width; an album name longer than one row is truncated with an ellipsis.</li>
+  <li>Bottom offset: one row above the bottom badge row when the asset shows the owner name or the favorite heart; otherwise directly at the bottom.</li>
+  <li>Assets in no visible album show no chips. Only albums the user can see are shown.</li>
+  <li>Order (chips and popover): by album creation date, newest album first, own and shared-with-me albums mixed.</li>
+  <li>The overlay is fully pointer-transparent: hover and every click/press on the chips reach the thumbnail (open, select, hover effects unchanged).</li>
+  <li>Hovering the chip area (tracked by pointer position) opens upstream's <code>@immich/ui</code> <code>Tooltip</code> programmatically (<code>bind:open</code>); its text is all album names of the asset, newest first, in one line (no markers — the Tooltip is text-only). No popover on touch devices — the asset viewer's info panel lists all albums.</li>
+  <li>When the thumbnail is selected (scaled to 85 %), the chips scale with it.</li>
+  <li>Chips and hover handling exist only for rendered thumbnails — the timeline is virtualised (only months near the viewport and the visible slice of each day are rendered).</li>
+  <li>Switching album labels on adds <code>withAlbumIds</code> to the timeline options (unless an album filter already requested it); the timeline reloads once.</li>
+</ul>
+<p class="borrow"><strong>Borrowed from:</strong> overlay slot <code>customThumbnailLayout</code> as used by the geolocation utility (<code>routes/(user)/utilities/geolocation/+page.svelte</code>); text style of the owner badge (<code>text-white-shadow text-xs font-medium</code>); pointer transparency like Thumbnail's own overlays (<code>pointer-events-none</code>); popover: <code>@immich/ui</code> <code>Tooltip</code> (<code>AssetViewerNavBar.svelte</code>); full list on touch: album list in the asset viewer's <code>DetailPanel</code> (<code>getAlbumsByAssetQuery</code>).</p>
+
+<h3>8. Filter dialog</h3>
+<div class="hdrmock"><div class="pair">
+  <div>
+    <div class="lbl">Default state (no dot on the filter button)</div>
+    <div class="dlg">
+      <div class="h">⚙︎ Filters</div>
+      <div class="s">ASSETS</div>
+      <div class="r"><span>Include shared albums<small>Photos from albums others shared with you</small></span><span class="c on"></span></div>
+      <div class="sep"></div>
+      <div class="s">ALBUMS</div>
+      <div class="r"><span>Not in any album</span><span class="c"></span></div>
+      <div class="r"><span>Vacation 2025</span><span class="c"></span></div>
+      <div class="r"><span>Christmas 2024 👥</span><span class="c"></span></div>
+      <div class="r"><span>Family</span><span class="c"></span></div>
+      <div class="r"><span>Garden</span><span class="c"></span></div>
+      <div class="ft"><span class="bt">Reset</span><span class="bt p">Apply</span></div>
+    </div>
+  </div>
+  <div>
+    <div class="lbl">Filtered (dot on the filter button)</div>
+    <div class="dlg">
+      <div class="h">⚙︎ Filters</div>
+      <div class="s">ASSETS</div>
+      <div class="r"><span>Include shared albums<small>Photos from albums others shared with you</small></span><span class="c"></span></div>
+      <div class="sep"></div>
+      <div class="s">ALBUMS</div>
+      <div class="r"><span>Not in any album</span><span class="c on"></span></div>
+      <div class="r"><span>Vacation 2025</span><span class="c"></span></div>
+      <div class="r"><span>Christmas 2024 👥</span><span class="c"></span></div>
+      <div class="r"><span>Family</span><span class="c on"></span></div>
+      <div class="r"><span>Garden</span><span class="c"></span></div>
+      <div class="ft"><span class="bt">Reset</span><span class="bt p">Apply</span></div>
+    </div>
+  </div>
+</div>
+
+</div>
+<ul>
+  <li>Opened by the header Filter button; follows upstream's People filter: <code>FormModal</code> titled "Filters" (<code>mdiTune</code>) built from <code>@immich/ui</code> <code>Checkbox</code> + <code>Label</code> rows.</li>
+  <li>Section <strong>"Assets"</strong> (key <code>assets</code>): "Include shared albums" with the hint "Photos from albums others shared with you"; checked by default.</li>
+  <li>Section <strong>"Albums"</strong>: "Not in any album" (key <code>not_in_any_album</code>), then every album the user can see (own and shared-with-me), name only, shared-with-me albums with a shared marker icon. Order follows the user's album view settings. No covers, no search.</li>
+  <li>Footer: "Reset" restores the default (shared included, nothing checked); submit applies and writes the state to the URL.</li>
+  <li>The Filter button shows the indicator dot whenever the filter deviates from the default (shared off, any album, or "Not in any album").</li>
+  <li>Album ids in the URL that no longer resolve (deleted or no longer shared) are dropped silently.</li>
+  <li>Loading: three <code>animate-pulse</code> placeholder rows in the album section until the album list is available. Failure: the button is never disabled; the dialog opens, shows an error toast and an empty album list; the other options still work.</li>
+</ul>
+<p class="borrow"><strong>Borrowed from:</strong> <code>lib/modals/PeopleFilterModal.svelte</code> (<code>FormModal</code>, <code>Checkbox</code>/<code>Label</code> rows, Reset, error handling via <code>handleError</code>); album order: <code>AlbumModalRowConverter</code> with the album view settings (<code>album-selection-utils.ts</code>); loading rows: <code>animate-pulse</code> placeholders of <code>AlbumPickerModal.svelte</code>.</p>
+
+<h3>9. Bulk actions</h3>
+<ul>
+  <li>The selection bar is the Photos page's bar (same actions, same order), copied into the All-photos page.</li>
+  <li>Ownership-only actions (favorite, archive, delete, change date/description/location, stack, live-photo link, tag, visibility, jobs) are hidden by upstream's <code>isAllUserOwned</code> whenever the selection contains another user's asset.</li>
+  <li>Always available: create shared link and add to album (upstream rule: any asset the user can see may be shared or added to the user's albums), download, select all.</li>
+  <li>Same action set as Photos, including the maintenance jobs (<code>RegenerateThumbnailJob</code>, <code>RefreshMetadataJob</code>, <code>TranscodeVideoJob</code>) for own selections; "Unarchive" is inert here (no archived assets in this timeline). No album-specific actions such as "remove from album".</li>
+</ul>
+<p class="borrow"><strong>Borrowed from:</strong> Photos page selection bar (<code>AssetSelectControlBar</code>, <code>getAssetBulkActions</code> in <code>lib/services/asset.service.ts</code>, <code>assetMultiSelectManager.isAllUserOwned</code>); add-to-album access rule <code>Permission.AssetShare</code> (<code>server/src/utils/access.ts</code>).</p>
+
+<h3>10. Edge cases and error handling</h3>
+<table>
+  <tr><th>#</th><th>Situation</th><th>Behaviour</th></tr>
+  <tr><td>1</td><td>URL contains album ids the user cannot see (deleted, unshared, foreign link)</td><td>Ids are intersected with the cached album list before the timeline options are built; unknown ids are ignored (no failing request). The filter indicator counts only valid ids; the URL is rewritten clean on the next filter change.</td></tr>
+  <tr><td>2</td><td>Album list cannot be loaded</td><td>No control is disabled. The timeline loads normally. The filter dialog opens, shows an error toast via <code>handleError</code> and an empty album section; "Not in any album" still works. album labels on → no chips.</td></tr>
+  <tr><td>3</td><td>Timeline request fails</td><td>Handled by upstream <code>&lt;Timeline&gt;</code> / <code>TimelineManager</code>, unchanged.</td></tr>
+  <tr><td>4</td><td>Filter matches nothing</td><td>Upstream <code>EmptyPlaceholder</code> with own text ("no photos match the filter") and a "Reset filter" action (2 new i18n keys, en + de). Without a filter: upstream's normal empty text.</td></tr>
+  <tr><td>5</td><td>Album membership changes while the page is open</td><td>Data-driven (see section 6): events update <code>albumIds</code>; chips re-render; assets no longer matching the filter are removed from the view. Album renames/deletes arrive via the album cache.</td></tr>
+  <tr><td>6</td><td>Other users upload into a shared album while the page is open</td><td>Not live (the server sends upload events only to the owner); visible after reload.</td></tr>
+  <tr><td>7</td><td>Own upload / changes from other devices while the page is open</td><td>No websocket live updates on this page: it calls upstream's public <code>timelineManager.disconnect()</code> after each timeline (re-)initialisation (as upstream album and person timelines, which never connect). Uploads — own and others' — and changes from other tabs/devices appear after reload; actions on this page stay live.</td></tr>
+  <tr><td>8</td><td>Filter state when opening/closing an asset</td><td>Query params survive: opening keeps the query, closing always passes an <code>at</code> scroll target so <code>replaceScrollTarget</code> keeps it too (code read). A medium test guards it; should it ever fail, fix in fork code first and ask before touching <code>navigation.ts</code>.</td></tr>
+</table>
+<p>Loading: filter dialog shows <code>animate-pulse</code> placeholder rows; chips appear once the album list is available; the timeline shows upstream's skeleton months; the Explore section is preloaded with the page.</p>
+<p class="borrow"><strong>Borrowed from:</strong> failure handling of <code>PeopleFilterModal.svelte</code> (<code>handleError</code>, list stays empty, nothing disabled); <code>EmptyPlaceholder</code> as on the Photos page; data updates via <code>timelineManager.update</code> / <code>removeAssets</code> as used by favorite/delete actions (e.g. <code>routes/(user)/archive/…/+page.svelte</code>); events <code>AlbumAddAssets</code> / <code>AlbumRemoveAssets</code> (<code>eventManager</code>); loading patterns <code>Skeleton.svelte</code> (timeline) and <code>AlbumPickerModal.svelte</code> (placeholder rows); preloading in <code>explore/+page.ts</code>; no live updates like album/person timelines (<code>TimelineManager.initTask</code> / <code>disconnect()</code>).</p>
+
+<h3>11. Test strategy</h3>
+<svg class="dia" viewBox="0 0 900 270" role="img" aria-label="Test tiers">
+  <text class="g" x="20" y="26">SERVER</text>
+  <rect class="box" x="20" y="36" width="410" height="90" rx="8"/>
+  <text class="t" x="34" y="58">Medium (real Postgres) — timeline.service</text>
+  <text class="s" x="34" y="78">albumIds OR · isNotInAlbum (own / shared / deleted / invisible album)</text>
+  <text class="s" x="34" y="96">union · withSharedAlbums (member, non-member, deleted, archived)</text>
+  <text class="s" x="34" y="114">withAlbumIds returns only visible album ids</text>
+  <rect class="box" x="20" y="136" width="410" height="54" rx="8"/>
+  <text class="t" x="34" y="158">Unit — timeline.service.spec</text>
+  <text class="s" x="34" y="178">AlbumRead check per album id · options passed to repository</text>
+  <rect class="box" x="20" y="200" width="410" height="54" rx="8"/>
+  <text class="t" x="34" y="222">Generated</text>
+  <text class="s" x="34" y="242">mise //:open-api · mise //:sql · check-openapi green (additive)</text>
+
+  <text class="g" x="470" y="26">WEB</text>
+  <rect class="box" x="470" y="36" width="410" height="72" rx="8"/>
+  <text class="t" x="484" y="58">Unit (vitest browser)</text>
+  <text class="s" x="484" y="78">URL state parse/serialize · chip overflow + bottom offset</text>
+  <text class="s" x="484" y="96">filter modal (api fixture) · chip overlay render</text>
+  <rect class="box" x="470" y="118" width="410" height="54" rx="8"/>
+  <text class="t" x="484" y="140">Page test — /all-photos page.spec.ts</text>
+  <text class="s" x="484" y="160">URL → timeline API options · header toggles update URL</text>
+  <rect class="box" x="470" y="182" width="410" height="72" rx="8"/>
+  <text class="t" x="484" y="204">Medium (Playwright, mocked API)</text>
+  <text class="s" x="484" y="224">Explore section → /all-photos · labels on → chips</text>
+  <text class="s" x="484" y="242">click on chip opens asset · params survive open/close</text>
+</svg>
+<ul>
+  <li>Manual check in the running <code>mise dev</code> stack with a second user who shares an album; screenshot in the PR.</li>
+  <li>New i18n keys in <code>en.json</code> + <code>de.json</code>, then <code>mise //:i18n:format-fix</code>.</li>
+</ul>
+<p class="borrow"><strong>Borrowed from:</strong> test tiers in <code>web/AGENTS.md</code>; page tests like <code>routes/(user)/albums/page.spec.ts</code>; server medium tests in <code>server/test/medium/specs/services/timeline.service.spec.ts</code>; web medium specs in <code>web/test/medium/specs/timeline/</code>.</p>
+
+<h3>12. Texts (i18n)</h3>
+<table>
+  <tr><th>Key</th><th>English</th><th>German</th><th>Status</th></tr>
+  <tr><td><code>all_photos</code>, <code>filters</code>, <code>display_options</code>, <code>assets</code>, <code>albums</code>, <code>not_in_any_album</code>, <code>view_asset_owners</code>, <code>hide_asset_owners</code>, <code>reset</code>, <code>view_all</code></td><td colspan="2">existing upstream translations (e.g. <code>assets</code> = "Assets" / "Dateien")</td><td>reused</td></tr>
+  <tr><td>new</td><td>Include shared albums</td><td>Geteilte Alben einbeziehen</td><td>new key</td></tr>
+  <tr><td>new</td><td>Photos from albums others shared with you</td><td>Fotos aus Alben, die andere mit dir geteilt haben</td><td>new key</td></tr>
+  <tr><td>new</td><td>Show album labels</td><td>Album-Labels anzeigen</td><td>new key</td></tr>
+  <tr><td>new</td><td>Hide album labels</td><td>Album-Labels ausblenden</td><td>new key</td></tr>
+  <tr><td>new</td><td>No photos match the filter</td><td>Keine Fotos entsprechen dem Filter</td><td>new key</td></tr>
+  <tr><td>new</td><td>Reset filter</td><td>Filter zurücksetzen</td><td>new key</td></tr>
+</table>
+<p>Key names follow upstream's snake_case convention and are chosen at implementation; both files are edited in the same commit, then <code>mise //:i18n:format-fix</code>.</p>
+
+<h2>Acceptance Criteria</h2>
+<h3>Entry point and page</h3>
+<ul>
+  <li><strong>AC-1</strong>: When the user opens the Explore page, the system SHALL show an "All photos" section above People with a "View all" link and one row of at most 12 thumbnails from the top of the All-photos timeline, loaded in <code>explore/+page.ts</code>.<br><em>DoD:</em> web medium test: open <code>/explore</code> → first section heading is key <code>all_photos</code>, ≤ 12 thumbnails rendered, filled across two months when the newest month has fewer than 12; the medium <code>api</code> fixture records at most 3 <code>getTimeBucket</code> calls, all completed before the section is visible.</li>
+  <li><strong>AC-2</strong>: When the user clicks a thumbnail or "View all" in that section, the system SHALL navigate to <code>/all-photos</code> without opening an asset.<br><em>DoD:</em> web medium test asserts URL <code>/all-photos</code> and no asset viewer element.</li>
+  <li><strong>AC-3</strong>: If the All-photos scope contains no assets, then the Explore page SHALL still render the "All photos" heading and "View all" link with an empty thumbnail row.<br><em>DoD:</em> web medium test with an empty bucket mock: heading <code>all_photos</code> and "View all" present, 0 thumbnails.</li>
+  <li><strong>AC-4</strong>: If the All-photos data request fails, then the Explore page SHALL render its other sections and the "All photos" heading and "View all" link with an empty thumbnail row.<br><em>DoD:</em> web medium test: mocked <code>getTimeBuckets</code> returns 500 → People section visible, <code>all_photos</code> heading and "View all" present, 0 thumbnails, the <code>logger</code> fixture records no uncaught page error.</li>
+  <li><strong>AC-5</strong>: The page <code>/all-photos</code> SHALL render upstream's <code>&lt;Timeline&gt;</code> with header title <code>all_photos</code> and exactly two header buttons, Filter and Display options.<br><em>DoD:</em> page test <code>routes/(user)/all-photos/…/page.spec.ts</code> finds the title and both buttons by accessible name (<code>filters</code>, <code>display_options</code>).</li>
+</ul>
+<h3>View state and scope</h3>
+<ul>
+  <li><strong>AC-6</strong>: While no <code>shared=0</code> parameter is present, the page SHALL request the timeline with <code>withPartners=true</code> and <code>withSharedAlbums=true</code>.<br><em>DoD:</em> page test asserts <code>api.getTimeBuckets</code> called with both options.</li>
+  <li><strong>AC-7</strong>: While <code>shared=0</code> is present, the page SHALL request the timeline without <code>withSharedAlbums</code>.<br><em>DoD:</em> page test asserts the option is absent.</li>
+  <li><strong>AC-8</strong>: When the user toggles owner names or album labels in the Display options menu, or applies or resets the filter, the page SHALL update the URL query parameters.<br><em>DoD:</em> page test asserts the recorded <code>goto</code> URL for each action.</li>
+  <li><strong>AC-9</strong>: The page SHALL NOT persist view state in browser storage or user preferences.<br><em>DoD:</em> <code>grep -rnE "localStorage|sessionStorage|updateMyPreferences" web/src/routes/\(user\)/all-photos web/src/lib/components/all-photos</code> returns 0 hits.</li>
+  <li><strong>AC-10</strong>: When the user opens and closes an asset on <code>/all-photos</code>, the system SHALL preserve the filter and toggle parameters.<br><em>DoD:</em> web medium test: set filter → open asset → close → URL params and filtered thumbnails unchanged.</li>
+  <li><strong>AC-11</strong>: The page SHALL NOT apply websocket live updates.<br><em>DoD:</em> web medium test: emit mocked <code>on_upload_success</code> for an own asset → no new thumbnail.</li>
+  <li><strong>AC-12</strong>: When the user performs an action from the selection bar, the page SHALL update the view immediately.<br><em>DoD:</em> web medium tests: favorite an own asset → heart icon shown without reload; delete an own asset → thumbnail removed without reload.</li>
+</ul>
+<h3>Server API</h3>
+<ul>
+  <li><strong>AC-13</strong>: When <code>albumIds</code> is given, the time-bucket endpoints SHALL return only in-scope assets that are in at least one of these albums.<br><em>DoD:</em> server medium tests: OR semantics over two albums; a single <code>albumIds</code> value and repeated values are both accepted; a shared-with-me album without <code>withSharedAlbums</code> returns only own/partner assets (scope narrowing).</li>
+  <li><strong>AC-14</strong>: If an <code>albumIds</code> entry is not readable by the user, then the endpoints SHALL reject the request.<br><em>DoD:</em> server unit test in <code>timeline.service.spec.ts</code>: <code>requireAccess</code> with <code>AlbumRead</code> for all ids; inaccessible id → <code>BadRequestException</code>.</li>
+  <li><strong>AC-15</strong>: When <code>isNotInAlbum=true</code>, the endpoints SHALL return only in-scope assets that are in no non-deleted album owned by or shared with the user.<br><em>DoD:</em> server medium tests: asset in own album excluded, in shared-with-me album excluded, only in a deleted album included, only in someone else's invisible album included.</li>
+  <li><strong>AC-16</strong>: When both <code>albumIds</code> and <code>isNotInAlbum=true</code> are given, the endpoints SHALL return the union of both sets.<br><em>DoD:</em> server medium test.</li>
+  <li><strong>AC-17</strong>: When <code>withSharedAlbums=true</code>, the endpoints SHALL additionally return assets in non-deleted albums where the user is an <code>album_user</code> member, with the same visibility filter as the rest of the scope.<br><em>DoD:</em> server medium tests: member sees; non-member, deleted album, shared-link-only access and others' archived/hidden/locked assets not returned.</li>
+  <li><strong>AC-18</strong>: When <code>withAlbumIds=true</code>, the bucket response SHALL contain an <code>albumIds</code> array per asset listing only albums owned by or shared with the user.<br><em>DoD:</em> server medium test incl. an album the user cannot see (its id absent).</li>
+  <li><strong>AC-19</strong>: While <code>withAlbumIds</code> is not set, the bucket response SHALL NOT contain the <code>albumIds</code> field.<br><em>DoD:</em> server medium test asserts the key is absent.</li>
+  <li><strong>AC-20</strong>: The API change SHALL be additive: behaviour for requests without the new parameters SHALL be unchanged.<br><em>DoD:</em> all pre-existing upstream timeline unit and medium tests pass unmodified (<code>git diff main -- server/test/medium/specs/services/timeline.service.spec.ts</code> shows additions only); <code>check-openapi</code> and Dart client checks green in CI.</li>
+  <li><strong>AC-21</strong>: A bucket request with the new parameters SHOULD take at most 2× the execution time of the same request without them.<br><em>DoD:</em> <code>EXPLAIN ANALYZE</code> of both generated <code>getTimeBucket</code> queries on the database seeded by the server medium tests of AC-13..AC-19; pass if the execution-time ratio ≤ 2. The same comparison on the real server is reported in the PR for information.</li>
+</ul>
+<h3>Filter dialog</h3>
+<ul>
+  <li><strong>AC-22</strong>: When the user opens the filter dialog, it SHALL show the section "Assets" with "Include shared albums" and the section "Albums" listing "Not in any album" and every album owned by or shared with the user (shared ones with a shared marker) in the album view-settings order.<br><em>DoD:</em> component test with <code>api.getAllAlbums</code> mock of own + shared albums: row labels and order, marker on shared rows.</li>
+  <li><strong>AC-23</strong>: While the filter deviates from its default (shared excluded, any album, or "Not in any album"), the Filter button SHALL show the active indicator.<br><em>DoD:</em> page test: URLs <code>?shared=0</code>, <code>?albums=&lt;id&gt;</code>, <code>?notInAlbum=1</code> → indicator; plain URL → no indicator.</li>
+  <li><strong>AC-24</strong>: If the URL contains album ids not in the user's album list, then the page SHALL ignore them and SHALL NOT send them to the server.<br><em>DoD:</em> page test: URL with one known and one unknown id → <code>api.getTimeBuckets</code> called with only the known id.</li>
+  <li><strong>AC-25</strong>: If the album list cannot be loaded, then the filter button SHALL stay enabled and the dialog SHALL show an error toast and an empty album section.<br><em>DoD:</em> component test with failing <code>getAllAlbums</code>: button enabled, toast shown, no album rows, "Not in any album" row present.</li>
+  <li><strong>AC-26</strong>: If an active filter matches nothing, then the page SHALL show the empty placeholder with a "Reset filter" action.<br><em>DoD:</em> page test with empty bucket mock and an album filter: placeholder text key and reset button present; clicking it clears the URL filter.</li>
+</ul>
+<h3>Chips and owner badge</h3>
+<ul>
+  <li><strong>AC-27</strong>: While album labels are on, each thumbnail of an asset in visible albums SHALL show at most two album chips, newest album first, plus a "+N" chip for the remaining albums.<br><em>DoD:</em> component test of the chip overlay with 1, 2 and 5 albums: chip texts and "+3".</li>
+  <li><strong>AC-28</strong>: While the asset shows the owner name or the favorite heart, the chips SHALL be placed one row above the bottom badge row; otherwise they SHALL sit at the bottom.<br><em>DoD:</em> component test asserts the offset class for favorite / owner / neither.</li>
+  <li><strong>AC-29</strong>: If an asset is in no visible album, then its thumbnail SHALL NOT show chips.<br><em>DoD:</em> component test with empty <code>albumIds</code>.</li>
+  <li><strong>AC-30</strong>: When the user clicks or hovers a chip, the event SHALL reach the thumbnail (open, select, hover effects).<br><em>DoD:</em> web medium test: click on a chip opens the asset; computed style of the chip overlay is <code>pointer-events: none</code>.</li>
+  <li><strong>AC-31</strong>: When the pointer hovers the chip area on a non-touch device, the system SHALL show the upstream Tooltip with all album names of the asset.<br><em>DoD:</em> web medium test: hover → Tooltip text contains all 5 album names, newest first.</li>
+  <li><strong>AC-32</strong>: When assets are added to or removed from albums on the page, the system SHALL update their chips without reload and SHALL remove assets that no longer match the active filter.<br><em>DoD:</em> page test emitting <code>AlbumAddAssets</code> / <code>AlbumRemoveAssets</code> via <code>eventManager</code>: with labels on, the asset's chip texts change accordingly; with "Not in any album" active, an asset added to an album disappears; with album filter A active, an asset removed from A (and in no other selected album) disappears.</li>
+  <li><strong>AC-33</strong>: While owner names are on (default), assets not owned by the user SHALL show the owner's name badge and own assets SHALL NOT.<br><em>DoD:</em> web medium test with own, partner and shared-album assets.</li>
+  <li><strong>AC-34a</strong>: While owner names are switched off (<code>owners=0</code>), the system SHALL NOT show owner name badges.<br><em>DoD:</em> page/medium test: choose "Hide asset owners" → URL contains <code>owners=0</code> and no partner/shared asset shows a name.</li>
+  <li><strong>AC-34</strong>: When an asset in a shared album is owned by a user who is neither an album member nor a partner, the system SHALL show that owner's name badge.<br><em>DoD:</em> web medium test: asset with an <code>ownerId</code> unknown to albums/partners → one <code>getUser</code> call for that id, name shown; a second asset of the same owner causes no further call.</li>
+</ul>
+<h3>Selection, quality, docs</h3>
+<ul>
+  <li><strong>AC-35</strong>: While the selection contains another user's asset, the selection bar SHALL hide ownership-only actions and SHALL keep shared link, add to album, download and select all.<br><em>DoD:</em> web medium test with a mixed selection.</li>
+  <li><strong>AC-36</strong>: Upstream files changed by the feature SHALL be limited to the section-6 table plus generated files, i18n, docs, tests and new fork files.<br><em>DoD:</em> <code>git diff --name-only --diff-filter=M main...HEAD | grep -vE '^(server/src/(dtos/time-bucket\.dto|services/timeline\.service|repositories/asset\.repository)\.ts|web/src/lib/(route|managers/timeline-manager/(timeline-month\.svelte|types))\.ts|web/src/routes/\(user\)/explore/\+page\.(svelte|ts)|open-api/immich-openapi-specs\.json|packages/sdk/|server/src/queries/|i18n/(en|de)\.json|docs/|server/test/|web/test/)'</code> returns nothing (modified files only; added fork files are not restricted).</li>
+  <li><strong>AC-37</strong>: The fork's Definition of Done SHALL pass.<br><em>DoD:</em> <code>mise //server:checklist</code>, <code>mise //web:checklist</code>, <code>mise //web:check</code> green; <code>mise //server:format-fix</code> / <code>mise //web:format-fix</code> leave no diff; every new key present in both <code>i18n/en.json</code> and <code>i18n/de.json</code>.</li>
+  <li><strong>AC-38</strong>: The fork docs SHALL be updated with the feature line and the upgrade comparison step.<br><em>DoD:</em> <code>grep -n "All photos" docs/fork/README.md</code> returns a hit; <code>grep -n "All photos" docs/fork/upgrading.md | grep -i "selection bar"</code> returns a hit.</li>
+</ul>
+<h2>Boundaries</h2>
+<ul>
+  <li><strong>ALWAYS</strong> treat the mockups and diagrams in this spec as wireframes; build the UI from upstream components, Tailwind classes and style approaches (<code>UserPageLayout</code>, <code>&lt;Timeline&gt;</code>, <code>FormModal</code>, <code>Checkbox</code>, <code>IconButton</code>, <code>Tooltip</code>, owner-badge text style, Explore row markup). New styling only where no upstream equivalent exists (album chips).</li>
+  <li><strong>ALWAYS</strong> put feature logic into new fork files; upstream files get only thin call sites (≈ ≤ 5 lines each), limited to the files listed in section 6.</li>
+  <li><strong>ALWAYS</strong> mark code composed after an upstream original (the selection bar after the Photos page, the Explore row after "Recently added") with a comment naming the source file.</li>
+  <li><strong>ALWAYS</strong> regenerate generated files (<code>mise //:open-api</code>, <code>mise //:sql</code>) instead of editing them.</li>
+  <li><strong>ALWAYS</strong> add new UI strings to <code>i18n/en.json</code> and <code>i18n/de.json</code> together, then <code>mise //:i18n:format-fix</code>.</li>
+  <li><strong>ASK FIRST</strong> if an upstream call site needs more than ~5 lines, or an upstream file outside the section-6 table must change (e.g. <code>navigation.ts</code>).</li>
+  <li><strong>ASK FIRST</strong> before any database index, schema change or migration.</li>
+  <li><strong>NEVER</strong> return album ids, album names or assets the requesting user cannot access (not owner, not album member, not partner; deleted albums; shared-link-only access; others' archived/hidden/locked assets).</li>
+  <li><strong>NEVER</strong> change existing API parameters, response fields or defaults; new parameters are optional and default-off, the new response field is optional.</li>
+  <li><strong>NEVER</strong> issue API requests per thumbnail (album data comes with the month loads and the cached album list).</li>
+  <li><strong>NEVER</strong> edit the upstream Photos page, <code>Thumbnail.svelte</code>, <code>&lt;Timeline&gt;</code>, <code>Month.svelte</code> or <code>AssetLayout.svelte</code>.</li>
+</ul>
+
+<h2>Out of Scope</h2>
+<ul>
+  <li>Excluding individual albums (tri-state include/exclude filter); "in all of these albums" (AND).</li>
+  <li>Integrating into the Search page or changing the upstream Photos page.</li>
+  <li>Persisting view state in browser storage or user preferences.</li>
+  <li>Changing sharing/consent rules for adding other users' assets to albums — upstream behaviour is kept; to be decided in a separate brainstorm ("Sharing and consent rules for adding others' photos to albums and shared links").</li>
+  <li>"Remove from album" on All photos.</li>
+  <li>Live updates on the All-photos page (uploads by anyone, changes from other tabs/devices) — visible after reload.</li>
+</ul>
+</main>
+</body>
+</html>
