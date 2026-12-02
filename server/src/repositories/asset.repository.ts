@@ -88,6 +88,7 @@ interface AssetBuilderOptions {
   albumIds?: string[];
   isNotInAlbum?: boolean;
   withSharedAlbums?: boolean;
+  withAlbumIds?: boolean;
   tagId?: string;
   personId?: string;
   userIds?: string[];
@@ -860,6 +861,7 @@ export class AssetRepository {
         {
           withStacked: true,
           withSharedAlbums: true,
+          withAlbumIds: true,
           userIds: [DummyValue.UUID],
           albumIds: [DummyValue.UUID],
           isNotInAlbum: true,
@@ -907,6 +909,20 @@ export class AssetRepository {
           ])
           .$if(!isMetadataHidden(auth), (qb) => qb.select(['asset_exif.city', 'asset_exif.country']))
           .$if(!!options.withCoordinates, (qb) => qb.select(['asset_exif.latitude', 'asset_exif.longitude']))
+          .$if(!!options.withAlbumIds, (qb) =>
+            qb.select((eb) =>
+              sql<string[]>`array(${eb
+                .selectFrom('album_asset')
+                .innerJoin('album', (join) =>
+                  join.onRef('album.id', '=', 'album_asset.albumId').on('album.deletedAt', 'is', null),
+                )
+                .innerJoin('album_user', (join) =>
+                  join.onRef('album_user.albumId', '=', 'album.id').on('album_user.userId', '=', auth.user.id),
+                )
+                .whereRef('album_asset.assetId', '=', 'asset.id')
+                .select('album_asset.albumId')})`.as('albumIds'),
+            ),
+          )
           .where('asset.deletedAt', options.isTrashed ? 'is not' : 'is', null)
           .$if(options.visibility === undefined, withDefaultVisibility)
           .$if(!!options.visibility, (qb) => qb.where('asset.visibility', '=', options.visibility!))
@@ -1027,6 +1043,9 @@ export class AssetRepository {
           )
           .$if(!!options.withStacked, (qb) =>
             qb.select((eb) => eb.fn.coalesce(eb.fn('json_agg', ['stack']), sql.lit('[]')).as('stack')),
+          )
+          .$if(!!options.withAlbumIds, (qb) =>
+            qb.select((eb) => eb.fn.coalesce(eb.fn('json_agg', ['albumIds']), sql.lit('[]')).as('albumIds')),
           ),
       )
       .selectFrom('agg')

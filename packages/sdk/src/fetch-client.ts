@@ -3223,6 +3223,8 @@ export type TagUpdateDto = {
     name?: string;
 };
 export type TimeBucketAssetResponseDto = {
+    /** Array of album IDs per asset (only albums the user can access); present when withAlbumIds is true */
+    albumIds?: string[][];
     /** Array of city names extracted from EXIF GPS data */
     city?: (string | null)[];
     /** Array of country names extracted from EXIF GPS data */
@@ -7674,10 +7676,12 @@ export function tagAssets({ id, bulkIdsDto }: {
 /**
  * Get time bucket
  */
-export function getTimeBucket({ albumId, bbox, isFavorite, isTrashed, key, order, orderBy, personId, slug, tagId, timeBucket, userId, visibility, withCoordinates, withPartners, withStacked }: {
+export function getTimeBucket({ albumId, albumIds, bbox, isFavorite, isNotInAlbum, isTrashed, key, order, orderBy, personId, slug, tagId, timeBucket, userId, visibility, withAlbumIds, withCoordinates, withPartners, withSharedAlbums, withStacked }: {
     albumId?: string;
+    albumIds?: string[];
     bbox?: string;
     isFavorite?: boolean;
+    isNotInAlbum?: boolean;
     isTrashed?: boolean;
     key?: string;
     order?: AssetOrder;
@@ -7688,8 +7692,10 @@ export function getTimeBucket({ albumId, bbox, isFavorite, isTrashed, key, order
     timeBucket: string;
     userId?: string;
     visibility?: AssetVisibility;
+    withAlbumIds?: boolean;
     withCoordinates?: boolean;
     withPartners?: boolean;
+    withSharedAlbums?: boolean;
     withStacked?: boolean;
 }, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
@@ -7697,8 +7703,10 @@ export function getTimeBucket({ albumId, bbox, isFavorite, isTrashed, key, order
         data: TimeBucketAssetResponseDto;
     }>(`/timeline/bucket${QS.query(QS.explode({
         albumId,
+        albumIds,
         bbox,
         isFavorite,
+        isNotInAlbum,
         isTrashed,
         key,
         order,
@@ -7709,8 +7717,10 @@ export function getTimeBucket({ albumId, bbox, isFavorite, isTrashed, key, order
         timeBucket,
         userId,
         visibility,
+        withAlbumIds,
         withCoordinates,
         withPartners,
+        withSharedAlbums,
         withStacked
     }))}`, {
         ...opts
@@ -7719,10 +7729,12 @@ export function getTimeBucket({ albumId, bbox, isFavorite, isTrashed, key, order
 /**
  * Get time buckets
  */
-export function getTimeBuckets({ albumId, bbox, isFavorite, isTrashed, key, order, orderBy, personId, slug, tagId, userId, visibility, withCoordinates, withPartners, withStacked }: {
+export function getTimeBuckets({ albumId, albumIds, bbox, isFavorite, isNotInAlbum, isTrashed, key, order, orderBy, personId, slug, tagId, userId, visibility, withAlbumIds, withCoordinates, withPartners, withSharedAlbums, withStacked }: {
     albumId?: string;
+    albumIds?: string[];
     bbox?: string;
     isFavorite?: boolean;
+    isNotInAlbum?: boolean;
     isTrashed?: boolean;
     key?: string;
     order?: AssetOrder;
@@ -7732,8 +7744,10 @@ export function getTimeBuckets({ albumId, bbox, isFavorite, isTrashed, key, orde
     tagId?: string;
     userId?: string;
     visibility?: AssetVisibility;
+    withAlbumIds?: boolean;
     withCoordinates?: boolean;
     withPartners?: boolean;
+    withSharedAlbums?: boolean;
     withStacked?: boolean;
 }, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
@@ -7741,8 +7755,10 @@ export function getTimeBuckets({ albumId, bbox, isFavorite, isTrashed, key, orde
         data: TimeBucketsResponseDto[];
     }>(`/timeline/buckets${QS.query(QS.explode({
         albumId,
+        albumIds,
         bbox,
         isFavorite,
+        isNotInAlbum,
         isTrashed,
         key,
         order,
@@ -7752,8 +7768,10 @@ export function getTimeBuckets({ albumId, bbox, isFavorite, isTrashed, key, orde
         tagId,
         userId,
         visibility,
+        withAlbumIds,
         withCoordinates,
         withPartners,
+        withSharedAlbums,
         withStacked
     }))}`, {
         ...opts

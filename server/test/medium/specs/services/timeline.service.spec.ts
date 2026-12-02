@@ -353,6 +353,21 @@ describe(TimelineService.name, () => {
         await expect(bucketIds(sut, auth, { withPartners: true })).resolves.toEqual([]);
       });
     });
+
+    describe('withAlbumIds', () => {
+      it('should return the visible album ids per asset', async () => {
+        const { sut, auth, m1, m2, a, s } = await seedAlbumIds();
+        const parsed = JSON.parse(await sut.getTimeBucket(auth, { timeBucket, withAlbumIds: true }));
+        expect(parsed.albumIds[parsed.id.indexOf(m1)].toSorted()).toEqual([a.id, s.id].toSorted());
+        expect(parsed.albumIds[parsed.id.indexOf(m2)]).toEqual([]);
+      });
+
+      it('should not return albumIds unless requested', async () => {
+        const { sut, auth } = await seedAlbumIds();
+        const parsed = JSON.parse(await sut.getTimeBucket(auth, { timeBucket }));
+        expect(Object.keys(parsed)).not.toContain('albumIds');
+      });
+    });
   });
 });
 
@@ -365,6 +380,21 @@ const seedAsset = async (
   const { asset } = await ctx.newAsset({ ownerId, localDateTime: new Date('1970-02-10'), visibility });
   await ctx.newExif({ assetId: asset.id, make: 'Canon' });
   return asset.id;
+};
+
+const seedAlbumIds = async () => {
+  const { sut, ctx } = setup();
+  const { user: me } = await ctx.newUser();
+  const { user: other } = await ctx.newUser();
+  const auth = factory.auth({ user: me });
+  const m1 = await seedAsset(ctx, me.id);
+  const m2 = await seedAsset(ctx, me.id);
+  const { album: a } = await ctx.newAlbum({ ownerId: me.id }, [m1]);
+  const { album: s } = await ctx.newAlbum({ ownerId: other.id }, [m1]);
+  await ctx.newAlbumUser({ albumId: s.id, userId: me.id });
+  await ctx.newAlbum({ ownerId: other.id }, [m1]);
+  await ctx.newAlbum({ ownerId: me.id, deletedAt: new Date() }, [m1]);
+  return { sut, auth, m1, m2, a, s };
 };
 
 const seedNotInAlbum = async () => {

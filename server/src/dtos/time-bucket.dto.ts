@@ -39,6 +39,11 @@ const TimeBucketQueryBaseSchema = z
         'Filter assets that are in no album the user owns or that is shared with the user. Combined with albumIds the result is the union',
       ),
     withSharedAlbums: stringToBool.optional().describe('Include assets from albums shared with the user'),
+    withAlbumIds: stringToBool
+      .optional()
+      .describe(
+        'Include the IDs of the albums each asset is in (only albums the user owns or that are shared with the user)',
+      ),
     key: z.string().optional(),
     slug: z.string().optional(),
     bbox: z
@@ -131,6 +136,10 @@ const TimeBucketAssetResponseSchema = z
       .array(z.number().meta({ format: 'double' }).nullable())
       .optional()
       .describe('Array of longitude coordinates extracted from EXIF GPS data'),
+    albumIds: z
+      .array(z.array(z.string()))
+      .optional()
+      .describe('Array of album IDs per asset (only albums the user can access); present when withAlbumIds is true'),
   })
   .meta({ id: 'TimeBucketAssetResponseDto' });
 
