@@ -2,7 +2,7 @@ import { createZodDto } from 'nestjs-zod';
 import z from 'zod';
 import { BBoxSchema } from 'src/dtos/bbox.dto.js';
 import { AssetOrderBySchema, AssetOrderSchema, AssetVisibilitySchema } from 'src/enum.js';
-import { stringToBool } from 'src/validation.js';
+import { queryParamArray, stringToBool } from 'src/validation.js';
 
 const TimeBucketQueryBaseSchema = z
   .object({
@@ -30,6 +30,15 @@ const TimeBucketQueryBaseSchema = z
       'Filter by asset visibility status (ARCHIVE, TIMELINE, HIDDEN, LOCKED)',
     ),
     withCoordinates: stringToBool.optional().describe('Include location data in the response'),
+    albumIds: queryParamArray(z.uuidv4())
+      .optional()
+      .describe('Filter assets that are in any of these albums (OR). Requires album read access for each ID'),
+    isNotInAlbum: stringToBool
+      .optional()
+      .describe(
+        'Filter assets that are in no album the user owns or that is shared with the user. Combined with albumIds the result is the union',
+      ),
+    withSharedAlbums: stringToBool.optional().describe('Include assets from albums shared with the user'),
     key: z.string().optional(),
     slug: z.string().optional(),
     bbox: z

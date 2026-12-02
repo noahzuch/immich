@@ -55,11 +55,15 @@ export class TimelineService extends BaseService {
       dto.userId ||= auth.user.id;
     }
 
+    if (dto.albumIds?.length) {
+      await this.requireAccess({ auth, permission: Permission.AlbumRead, ids: dto.albumIds });
+    }
+
     if (dto.userId) {
       await this.requireAccess({ auth, permission: Permission.TimelineRead, ids: [dto.userId] });
     }
 
-    const includesOtherUsers = dto.withPartners || (dto.userId && dto.userId !== auth.user.id);
+    const includesOtherUsers = dto.withPartners || dto.withSharedAlbums || (dto.userId && dto.userId !== auth.user.id);
     if (includesOtherUsers) {
       dto.visibility ??= AssetVisibility.Timeline;
       if (dto.visibility !== AssetVisibility.Timeline || dto.isTrashed || dto.isFavorite !== undefined) {

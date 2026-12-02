@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   sql,
+  type Expression,
   type ExpressionBuilder,
   type Insertable,
   type Kysely,
@@ -8,6 +9,7 @@ import {
   type SelectQueryBuilder,
   type Selectable,
   type ShallowDehydrateObject,
+  type SqlBool,
   type Updateable,
 } from 'kysely';
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
@@ -83,6 +85,9 @@ interface AssetBuilderOptions {
   isTrashed?: boolean;
   isDuplicate?: boolean;
   albumId?: string;
+  albumIds?: string[];
+  isNotInAlbum?: boolean;
+  withSharedAlbums?: boolean;
   tagId?: string;
   personId?: string;
   userIds?: string[];
@@ -99,6 +104,26 @@ export interface TimeBucketOptions extends AssetBuilderOptions {
   order?: AssetOrder;
   orderBy?: AssetOrderBy;
 }
+
+// fork(all-photos): album filter of the All-photos timeline — in any of `albumIds` OR in no album visible to the user
+const withAlbumFilter = <O>(qb: SelectQueryBuilder<DB, 'asset', O>, options: TimeBucketOptions, userId: string) =>
+  qb.where((eb) => {
+    const branches: Expression<SqlBool>[] = [];
+    if (options.albumIds?.length) {
+      branches.push(
+        eb.exists(
+          eb
+            .selectFrom('album_asset')
+            .whereRef('album_asset.assetId', '=', 'asset.id')
+            .where('album_asset.albumId', '=', anyUuid(options.albumIds)),
+        ),
+      );
+    }
+    if (options.isNotInAlbum) {
+      branches.push(eb.not(inSharedAlbum(userId, 'asset.id')));
+    }
+    return eb.or(branches);
+  });
 
 export interface TimeBucketItem {
   timeBucket: string;
@@ -749,7 +774,21 @@ export class AssetRepository {
       .execute();
   }
 
-  @GenerateSql({ params: [{}, { user: { id: DummyValue.UUID } }] })
+  @GenerateSql(
+    { params: [{}, { user: { id: DummyValue.UUID } }] },
+    {
+      name: 'all photos',
+      params: [
+        {
+          withSharedAlbums: true,
+          userIds: [DummyValue.UUID],
+          albumIds: [DummyValue.UUID],
+          isNotInAlbum: true,
+        },
+        { user: { id: DummyValue.UUID } },
+      ],
+    },
+  )
   async getTimeBuckets(options: TimeBucketOptions, auth: AuthDto): Promise<TimeBucketItem[]> {
     return this.db
       .with('asset', (qb) =>
@@ -780,6 +819,7 @@ export class AssetRepository {
               .where('album_asset.albumId', '=', asUuid(options.albumId!)),
           )
           .$if(!!options.personId, (qb) => hasPeople(qb, [options.personId!]))
+          .$if(!!options.albumIds?.length || !!options.isNotInAlbum, (qb) => withAlbumFilter(qb, options, auth.user.id))
           .$if(!!options.withStacked, (qb) =>
             qb
               .leftJoin('stack', (join) =>
@@ -791,7 +831,9 @@ export class AssetRepository {
             qb.where((eb) => {
               // TODO this should become a shared `hasAccess` style helper once implement sharing in more places
               const isOwner = eb('asset.ownerId', '=', anyUuid(options.userIds!));
-              return options.personId ? eb.or([isOwner, inSharedAlbum(auth.user.id, 'asset.id')]) : isOwner;
+              return options.personId || options.withSharedAlbums
+                ? eb.or([isOwner, inSharedAlbum(auth.user.id, 'asset.id')])
+                : isOwner;
             }),
           )
           .$if(options.isFavorite !== undefined, (qb) => qb.where('asset.isFavorite', '=', options.isFavorite!))
@@ -809,9 +851,23 @@ export class AssetRepository {
       .execute() as any as Promise<TimeBucketItem[]>;
   }
 
-  @GenerateSql({
-    params: [DummyValue.TIME_BUCKET, { withStacked: true }, { user: { id: DummyValue.UUID } }],
-  })
+  @GenerateSql(
+    { params: [DummyValue.TIME_BUCKET, { withStacked: true }, { user: { id: DummyValue.UUID } }] },
+    {
+      name: 'all photos',
+      params: [
+        DummyValue.TIME_BUCKET,
+        {
+          withStacked: true,
+          withSharedAlbums: true,
+          userIds: [DummyValue.UUID],
+          albumIds: [DummyValue.UUID],
+          isNotInAlbum: true,
+        },
+        { user: { id: DummyValue.UUID } },
+      ],
+    },
+  )
   getTimeBucket(timeBucket: string, options: TimeBucketOptions, auth: AuthDto) {
     const order = options.order ?? 'desc';
     const bucket = timeBucket.replace(/^[+-]/, '');
@@ -885,10 +941,13 @@ export class AssetRepository {
             ),
           )
           .$if(!!options.personId, (qb) => hasPeople(qb, [options.personId!]))
+          .$if(!!options.albumIds?.length || !!options.isNotInAlbum, (qb) => withAlbumFilter(qb, options, auth.user.id))
           .$if(!!options.userIds, (qb) =>
             qb.where((eb) => {
               const isOwner = eb('asset.ownerId', '=', anyUuid(options.userIds!));
-              return options.personId ? eb.or([isOwner, inSharedAlbum(auth.user.id, 'asset.id')]) : isOwner;
+              return options.personId || options.withSharedAlbums
+                ? eb.or([isOwner, inSharedAlbum(auth.user.id, 'asset.id')])
+                : isOwner;
             }),
           )
           .$if(options.isFavorite !== undefined, (qb) => qb.where('asset.isFavorite', '=', options.isFavorite!))
