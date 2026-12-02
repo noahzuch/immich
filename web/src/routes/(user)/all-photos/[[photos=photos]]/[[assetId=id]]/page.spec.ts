@@ -1,4 +1,6 @@
 import { eventManager } from '#lib/managers/event-manager.svelte.ts';
+import { getAllAlbumsQuery } from '#lib/queries/album.query.ts';
+import { queryClient } from '#lib/queries/client.ts';
 import { Route } from '#lib/route.ts';
 import { factory } from '#test/unit/factories.ts';
 import { test } from '#test/unit/fixtures.ts';
@@ -148,6 +150,33 @@ test('only sends known album ids (AC-24)', async ({ data, router, render, settle
   expect(api.getTimeBuckets).not.toHaveBeenCalledWith({
     params: expect.objectContaining({ albumIds: expect.arrayContaining(['unknown-album']) }),
   });
+});
+
+test('a cold load of a filtered URL never requests an unfiltered timeline (F1)', async ({
+  data,
+  router,
+  render,
+  settle,
+  api,
+}) => {
+  data.addAlbums(albumA);
+  // A slow album list is what exposes the unfiltered request while the page waits for it.
+  api.on({
+    getAllAlbums: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      return { json: [albumA] };
+    },
+  });
+  await router.goto(`${Route.allPhotos()}?albums=${albumA.id}`);
+  await render(Page, load);
+  // The load blocks on the album list, so the page never renders with unvalidated album ids.
+  expect(queryClient.getQueryData(getAllAlbumsQuery().queryKey)).toEqual([albumA]);
+  await settle();
+
+  expect(api.getTimeBuckets.calls.length).toBeGreaterThan(0);
+  for (const call of api.getTimeBuckets.calls) {
+    expect(call.params).toEqual(expect.objectContaining({ withPartners: true, albumIds: [albumA.id] }));
+  }
 });
 
 test('the filter button still opens the dialog when albums fail to load (AC-25)', async ({

@@ -77,12 +77,7 @@
     return albumsQuery.isError ? new Set<string>() : undefined;
   });
   const validState = $derived(knownAlbumIds ? withValidAlbums(urlState, knownAlbumIds) : urlState);
-  // Never send unvalidated album ids: wait for the album list while the URL has an album filter.
-  const options = $derived(
-    !knownAlbumIds && urlState.albumIds.length > 0
-      ? { ...toTimelineOptions(validState), deferInit: true }
-      : toTimelineOptions(validState),
-  );
+  const options = $derived(toTimelineOptions(validState));
 
   // One cached query per distinct owner of the loaded assets, never per thumbnail.
   const ownerIds = $derived(collectOwnerIds(timelineManager?.months ?? [], authManager.user.id));

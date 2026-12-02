@@ -40,6 +40,7 @@ import {
   anyUuid,
   asUuid,
   hasPeople,
+  inSharedAlbum,
   removeUndefinedKeys,
   truncatedDate,
   unnest,
@@ -854,9 +855,10 @@ export class AssetRepository {
             qb.where((eb) => {
               // TODO this should become a shared `hasAccess` style helper once implement sharing in more places
               const isOwner = eb('asset.ownerId', '=', anyUuid(options.userIds!));
-              return options.personId || options.withSharedAlbums
-                ? eb.or([isOwner, inVisibleAlbum(eb, auth.user.id)])
-                : isOwner;
+              if (options.personId) {
+                return eb.or([isOwner, inSharedAlbum(auth.user.id, 'asset.id')]);
+              }
+              return options.withSharedAlbums ? eb.or([isOwner, inVisibleAlbum(eb, auth.user.id)]) : isOwner;
             }),
           )
           .$if(options.isFavorite !== undefined, (qb) => qb.where('asset.isFavorite', '=', options.isFavorite!))
@@ -978,9 +980,10 @@ export class AssetRepository {
           .$if(!!options.userIds, (qb) =>
             qb.where((eb) => {
               const isOwner = eb('asset.ownerId', '=', anyUuid(options.userIds!));
-              return options.personId || options.withSharedAlbums
-                ? eb.or([isOwner, inVisibleAlbum(eb, auth.user.id)])
-                : isOwner;
+              if (options.personId) {
+                return eb.or([isOwner, inSharedAlbum(auth.user.id, 'asset.id')]);
+              }
+              return options.withSharedAlbums ? eb.or([isOwner, inVisibleAlbum(eb, auth.user.id)]) : isOwner;
             }),
           )
           .$if(options.isFavorite !== undefined, (qb) => qb.where('asset.isFavorite', '=', options.isFavorite!))

@@ -7,8 +7,13 @@ import type { PageLoad } from './$types';
 
 export const load = (async ({ url }) => {
   await authenticate(url);
-  // Warm the album list for labels and the filter; a failure must never block the page (spec §10).
-  void queryClient.prefetchQuery(getAllAlbumsQuery());
+  // Album ids in the URL are only trusted once the album list is known, so wait for it; a failure must never
+  // block the page (spec §10). Without album ids just warm the cache for labels and the filter.
+  if (url.searchParams.has('albums')) {
+    await queryClient.ensureQueryData(getAllAlbumsQuery()).catch(() => undefined);
+  } else {
+    void queryClient.prefetchQuery(getAllAlbumsQuery());
+  }
   const $t = await getFormatter();
 
   return {
