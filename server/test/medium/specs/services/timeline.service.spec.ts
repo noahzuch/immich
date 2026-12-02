@@ -362,6 +362,32 @@ describe(TimelineService.name, () => {
         expect(parsed.albumIds[parsed.id.indexOf(m2)]).toEqual([]);
       });
 
+      it('should not return albumIds for shared link auth even if requested', async () => {
+        const { sut, ctx } = setup();
+        const { user } = await ctx.newUser();
+        const m1 = await seedAsset(ctx, user.id);
+        const { album } = await ctx.newAlbum({ ownerId: user.id }, [m1]);
+        const { id: sharedLinkId } = await ctx.get(SharedLinkRepository).create({
+          allowUpload: false,
+          key: randomBytes(16),
+          type: SharedLinkType.Album,
+          userId: user.id,
+          albumId: album.id,
+        });
+        const auth = factory.auth({ user, sharedLink: { id: sharedLinkId, showExif: true } });
+        const parsed = JSON.parse(
+          await sut.getTimeBucket(auth, {
+            timeBucket,
+            albumId: album.id,
+            withAlbumIds: true,
+            withSharedAlbums: true,
+            isNotInAlbum: true,
+          }),
+        );
+        expect(parsed.id).toEqual([m1]);
+        expect(Object.keys(parsed)).not.toContain('albumIds');
+      });
+
       it('should not return albumIds unless requested', async () => {
         const { sut, auth } = await seedAlbumIds();
         const parsed = JSON.parse(await sut.getTimeBucket(auth, { timeBucket }));

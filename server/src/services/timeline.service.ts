@@ -45,6 +45,15 @@ export class TimelineService extends BaseService {
   }
 
   private async timeBucketChecks(auth: AuthDto, dto: TimeBucketDto) {
+    // fork(all-photos): shared links behave like upstream. `auth.user` is the link owner, so these options would expose
+    // the owner's albums and assets.
+    if (auth.sharedLink) {
+      dto.albumIds = undefined;
+      dto.isNotInAlbum = false;
+      dto.withSharedAlbums = false;
+      dto.withAlbumIds = false;
+    }
+
     if (dto.visibility === AssetVisibility.Locked) {
       requireElevatedPermission(auth);
     }
