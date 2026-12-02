@@ -17,6 +17,7 @@ Each user-visible feature adds a line here when it is merged (name, short descri
 fork-only or possibly upstreamable).
 
 - **All photos** (`/all-photos`, entry on Explore) — timeline of own, partner and shared-album assets with album filter, album labels and owner names. Fork-only page; server album filter possibly upstreamable (without `withSharedAlbums`).
+- **Album picker includes shared albums** — "Add photos" on an album page also offers photos from albums shared with you (one-line change in the upstream album page, uses the All photos `withSharedAlbums` timeline parameter). Fork-only.
 
 ## Rules (summary)
 
