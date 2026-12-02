@@ -564,6 +564,8 @@
   "all_albums": "All albums",
   "all_people": "All people",
   "all_photos": "All photos",
+  "all_photos_include_shared_albums": "Include shared albums",
+  "all_photos_include_shared_albums_description": "Photos from albums others shared with you",
   "all_videos": "All videos",
   "allow_dark_mode": "Allow dark mode",
   "allow_public_user_to_download": "Allow public user to download",

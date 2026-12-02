@@ -558,6 +558,8 @@
   "all_albums": "Alle Alben",
   "all_people": "Alle Personen",
   "all_photos": "Alle Fotos",
+  "all_photos_include_shared_albums": "Geteilte Alben einbeziehen",
+  "all_photos_include_shared_albums_description": "Fotos aus Alben, die andere mit dir geteilt haben",
   "all_videos": "Alle Videos",
   "allow_dark_mode": "Dunkel-Modus erlauben",
   "allow_public_user_to_download": "Erlaube öffentlichen Benutzern, herunterzuladen",
