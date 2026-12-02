@@ -1,4 +1,4 @@
-import { getAlbumChips, hasBottomBadge } from '#lib/components/all-photos/album-labels.ts';
+import { getAlbumChips } from '#lib/components/all-photos/album-labels.ts';
 import { factory } from '#test/unit/factories.ts';
 
 const names = ['A2021', 'B2022', 'C2023', 'D2024', 'E2025'];
@@ -35,13 +35,5 @@ describe('getAlbumChips', () => {
   it('ignores unknown ids', () => {
     expect(getAlbumChips(['nope'], albumsById)).toEqual({ visible: [], overflow: 0, all: [] });
     expect(getAlbumChips(['nope', 'album-0'], albumsById).all).toEqual(['A2021']);
-  });
-});
-
-describe('hasBottomBadge', () => {
-  it('is true for favorites or owner badge', () => {
-    expect(hasBottomBadge(factory.timelineAsset({ isFavorite: true }), false)).toBe(true);
-    expect(hasBottomBadge(factory.timelineAsset({ isFavorite: false }), true)).toBe(true);
-    expect(hasBottomBadge(factory.timelineAsset({ isFavorite: false }), false)).toBe(false);
   });
 });

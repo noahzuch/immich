@@ -1,5 +1,4 @@
 // fork(all-photos): album label chips, rendered via <Timeline customThumbnailLayout> (spec §7)
-import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
 import type { AlbumResponseDto } from '@immich/sdk';
 
 export type AlbumChips = { visible: string[]; overflow: number; all: string[] };
@@ -19,5 +18,3 @@ export const getAlbumChips = (
   const visible = all.slice(0, MAX_VISIBLE_CHIPS);
   return { visible, overflow: all.length - visible.length, all };
 };
-
-export const hasBottomBadge = (asset: TimelineAsset, showsOwner: boolean): boolean => asset.isFavorite || showsOwner;

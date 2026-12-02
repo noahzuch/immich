@@ -290,3 +290,27 @@ test('hiding asset owners hides the partner name (AC-34a)', async ({ data, route
 
   await expect.element(page.getByText('Pat Partner')).not.toBeInTheDocument();
 });
+
+test('with album labels on, the owner name is shown once, next to the chips', async ({
+  data,
+  router,
+  render,
+  settle,
+}) => {
+  const partner = factory.user({ name: 'Pat Partner' });
+  const album = factory.album({ albumName: 'Trip' });
+  const partnerAsset = asset({ ownerId: partner.id, isFavorite: false });
+  data.addUsers(partner);
+  data.addAssets([partnerAsset, asset({ ownerId: data.user.id })]).addAlbums(album);
+  data.addToAlbum(album.id, partnerAsset);
+  await router.goto(`${Route.allPhotos()}?labels=1`);
+  await render(Page, load);
+  await settle();
+
+  await expect.poll(() => page.getByText('Pat Partner').elements()).toHaveLength(1);
+  const owner = page.getByTestId('album-labels-owner').element();
+  expect(owner.textContent?.trim()).toBe('Pat Partner');
+  expect(
+    owner.closest('[data-testid="album-labels-row"]')?.querySelector('[data-testid="album-chip"]')?.textContent,
+  ).toBe('Trip');
+});

@@ -1,22 +1,24 @@
-<!-- fork(all-photos): album label chips, rendered via <Timeline customThumbnailLayout> (spec §7) -->
+<!-- fork(all-photos): album label chips + owner name, rendered via <Timeline customThumbnailLayout> (spec §7) -->
 <script lang="ts">
-  import { getAlbumChips, hasBottomBadge } from '#lib/components/all-photos/album-labels.ts';
+  import { getAlbumChips } from '#lib/components/all-photos/album-labels.ts';
   import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
   import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
-  import type { AlbumResponseDto } from '@immich/sdk';
+  import type { AlbumResponseDto, UserResponseDto } from '@immich/sdk';
   import { Tooltip } from '@immich/ui';
 
   type Props = {
     asset: TimelineAsset;
     albumsById: ReadonlyMap<string, AlbumResponseDto>;
-    showsOwner: boolean;
+    /** Owner to show next to the chips; while labels are on, the page hides upstream's owner badge instead. */
+    owner?: UserResponseDto;
     selected: boolean;
   };
 
-  let { asset, albumsById, showsOwner, selected }: Props = $props();
+  let { asset, albumsById, owner, selected }: Props = $props();
 
   const chips = $derived(getAlbumChips(asset.albumIds, albumsById));
-  const offset = $derived(hasBottomBadge(asset, showsOwner) ? 'bottom-8' : 'bottom-1');
+  // the tooltip only adds information when some albums are hidden behind the "+N" chip
+  const withTooltip = $derived(chips.overflow > 0 && !mediaQueryManager.pointerCoarse);
 
   let root = $state<HTMLElement>();
   let container = $state<HTMLElement>();
@@ -25,7 +27,7 @@
   // The overlay is pointer-transparent, so hover is tracked on the thumbnail cell (the overlay's parent element).
   $effect(() => {
     const cell = root?.parentElement;
-    if (!cell) {
+    if (!cell || !withTooltip) {
       return;
     }
     const onPointerMove = (event: PointerEvent) => {
@@ -50,7 +52,24 @@
   });
 </script>
 
-{#if chips.visible.length > 0}
+{#snippet chipList(props: Record<string, unknown> = {})}
+  <div
+    {...props}
+    bind:this={container}
+    data-testid="album-chips"
+    class="pointer-events-none flex min-w-0 flex-wrap-reverse justify-end gap-1"
+  >
+    {#each [...chips.visible, ...(chips.overflow > 0 ? [`+${chips.overflow}`] : [])] as text, index (index)}
+      <span
+        data-testid="album-chip"
+        class="text-white-shadow max-w-full truncate rounded-full bg-black/50 px-2 text-xs/5 font-medium text-white"
+        >{text}</span
+      >
+    {/each}
+  </div>
+{/snippet}
+
+{#if chips.visible.length > 0 || owner}
   <div
     bind:this={root}
     data-testid="album-labels"
@@ -59,30 +78,34 @@
       { 'scale-[0.85] rounded-xl': selected },
     ]}
   >
-    <Tooltip text={mediaQueryManager.pointerCoarse ? undefined : chips.all.join(' · ')} bind:open>
-      {#snippet child({ props })}
-        <div
-          {...props}
-          bind:this={container}
-          data-testid="album-chips"
-          class="pointer-events-none absolute inset-s-2 inset-e-2 flex flex-wrap-reverse justify-end gap-1 {offset}"
+    <!-- chips and owner share one bottom-right row; the left inset keeps clear of the favorite heart -->
+    <div
+      data-testid="album-labels-row"
+      class={[
+        'absolute inset-e-2 bottom-1 flex flex-wrap-reverse items-center justify-end gap-x-1',
+        asset.isFavorite ? 'inset-s-10' : 'inset-s-2',
+      ]}
+    >
+      {#if chips.visible.length > 0}
+        {#if withTooltip}
+          <Tooltip text={chips.all.join(' · ')} bind:open>
+            {#snippet child({ props })}
+              {@render chipList(props)}
+            {/snippet}
+          </Tooltip>
+        {:else}
+          {@render chipList()}
+        {/if}
+      {/if}
+      {#if owner}
+        <!-- same text style as upstream's owner badge in Thumbnail.svelte -->
+        <p
+          data-testid="album-labels-owner"
+          class="text-white-shadow max-w-[50%] truncate p-1 text-xs font-medium text-white"
         >
-          {#each chips.visible as name, index (index)}
-            <span
-              data-testid="album-chip"
-              class="text-white-shadow max-w-full truncate rounded-full bg-black/50 px-2 text-xs/5 font-medium text-white"
-              >{name}</span
-            >
-          {/each}
-          {#if chips.overflow > 0}
-            <span
-              data-testid="album-chip"
-              class="text-white-shadow max-w-full truncate rounded-full bg-black/50 px-2 text-xs/5 font-medium text-white"
-              >+{chips.overflow}</span
-            >
-          {/if}
-        </div>
-      {/snippet}
-    </Tooltip>
+          {owner.name}
+        </p>
+      {/if}
+    </div>
   </div>
 {/if}

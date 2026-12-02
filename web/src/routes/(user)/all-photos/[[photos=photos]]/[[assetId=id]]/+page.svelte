@@ -204,7 +204,7 @@
     enableRouting={true}
     bind:timelineManager
     {options}
-    {albumUsers}
+    albumUsers={validState.showLabels ? [] : albumUsers}
     assetInteraction={assetMultiSelectManager}
     removeAction={AssetAction.ARCHIVE}
     onEscape={handleEscape}
@@ -228,7 +228,7 @@
   <AlbumLabels
     {asset}
     {albumsById}
-    showsOwner={albumUsers.some((user) => user.id === asset.ownerId)}
+    owner={albumUsers.find((user) => user.id === asset.ownerId)}
     selected={assetMultiSelectManager.hasSelectedAsset(asset.id)}
   />
 {/snippet}
