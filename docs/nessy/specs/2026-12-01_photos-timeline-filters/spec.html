@@ -320,6 +320,7 @@
   <tr><td>Web</td><td><code>routes/(user)/explore/+page.svelte</code></td><td>+2 lines (import, section tag above People)</td></tr>
   <tr><td>Web</td><td><code>routes/(user)/explore/+page.ts</code></td><td>~3 lines: preload the section data in the existing <code>Promise.all</code></td></tr>
   <tr><td>Web</td><td><code>lib/route.ts</code></td><td><code>allPhotos()</code> helper</td></tr>
+  <tr><td>Web</td><td><code>lib/components/assets/thumbnail/Thumbnail.svelte</code></td><td>owner badge as pill + person icon, same style as the All photos overlay (D-54)</td></tr>
   <tr><td>Web</td><td><code>lib/managers/timeline-manager/timeline-month.svelte.ts</code> + <code>types.ts</code></td><td>~3 lines: carry optional <code>albumIds</code> into <code>TimelineAsset</code></td></tr>
   <tr><td>Server</td><td><code>dtos/time-bucket.dto.ts</code></td><td>4 optional query params, 1 optional response array</td></tr>
   <tr><td>Server</td><td><code>services/timeline.service.ts</code></td><td>access checks (AlbumRead for <code>albumIds</code>)</td></tr>
@@ -545,7 +546,7 @@
 <h3>Selection, quality, docs</h3>
 <ul>
   <li><strong>AC-35</strong>: While the selection contains another user's asset, the selection bar SHALL hide ownership-only actions and SHALL keep shared link, add to album, download and select all.<br><em>DoD:</em> web medium test with a mixed selection.</li>
-  <li><strong>AC-36</strong>: Upstream files changed by the feature SHALL be limited to the section-6 table plus generated files, i18n, docs, tests and new fork files.<br><em>DoD:</em> <code>git diff --name-only --diff-filter=M main...HEAD | grep -vE '^(server/src/(dtos/time-bucket\.dto|services/timeline\.service|repositories/asset\.repository)\.ts|web/src/lib/(route|managers/timeline-manager/(timeline-month\.svelte|types))\.ts|web/src/routes/\(user\)/explore/\+page\.(svelte|ts)|open-api/immich-openapi-specs\.json|packages/sdk/|server/src/queries/|i18n/(en|de)\.json|docs/|server/test/|web/test/)'</code> returns nothing (modified files only; added fork files are not restricted).</li>
+  <li><strong>AC-36</strong>: Upstream files changed by the feature SHALL be limited to the section-6 table plus generated files, i18n, docs, tests and new fork files.<br><em>DoD:</em> <code>git diff --name-only --diff-filter=M main...HEAD | grep -vE '^(server/src/(dtos/time-bucket\.dto|services/timeline\.service|repositories/asset\.repository)\.ts|web/src/lib/(route|managers/timeline-manager/(timeline-month\.svelte|types))\.ts|web/src/lib/components/assets/thumbnail/Thumbnail\.svelte|web/src/routes/\(user\)/explore/\+page\.(svelte|ts)|open-api/immich-openapi-specs\.json|packages/sdk/|server/src/queries/|i18n/(en|de)\.json|docs/|server/test/|web/test/)'</code> returns nothing (modified files only; added fork files are not restricted).</li>
   <li><strong>AC-37</strong>: The fork's Definition of Done SHALL pass.<br><em>DoD:</em> <code>mise //server:checklist</code>, <code>mise //web:checklist</code>, <code>mise //web:check</code> green; <code>mise //server:format-fix</code> / <code>mise //web:format-fix</code> leave no diff; every new key present in both <code>i18n/en.json</code> and <code>i18n/de.json</code>.</li>
   <li><strong>AC-38</strong>: The fork docs SHALL be updated with the feature line and the upgrade comparison step.<br><em>DoD:</em> <code>grep -n "All photos" docs/fork/README.md</code> returns a hit; <code>grep -n "All photos" docs/fork/upgrading.md | grep -i "selection bar"</code> returns a hit.</li>
 </ul>
@@ -561,7 +562,7 @@
   <li><strong>NEVER</strong> return album ids, album names or assets the requesting user cannot access (not owner, not album member, not partner; deleted albums; shared-link-only access; others' archived/hidden/locked assets).</li>
   <li><strong>NEVER</strong> change existing API parameters, response fields or defaults; new parameters are optional and default-off, the new response field is optional.</li>
   <li><strong>NEVER</strong> issue API requests per thumbnail (album data comes with the month loads and the cached album list).</li>
-  <li><strong>NEVER</strong> edit the upstream Photos page, <code>Thumbnail.svelte</code>, <code>&lt;Timeline&gt;</code>, <code>Month.svelte</code> or <code>AssetLayout.svelte</code>.</li>
+  <li><strong>NEVER</strong> edit the upstream Photos page, <code>&lt;Timeline&gt;</code>, <code>Month.svelte</code> or <code>AssetLayout.svelte</code>. <code>Thumbnail.svelte</code> only for the owner-badge pill + icon (D-54).</li>
 </ul>
 
 <h2>Out of Scope</h2>

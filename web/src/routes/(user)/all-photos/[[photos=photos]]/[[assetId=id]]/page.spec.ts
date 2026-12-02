@@ -314,3 +314,25 @@ test('with album labels on, the owner name is shown once, stacked with the chips
     owner.closest('[data-testid="album-labels-row"]')?.querySelector('[data-testid="album-chip"]')?.textContent?.trim(),
   ).toBe('Trip');
 });
+
+test('with album labels off, owners still get the pill and no album chips are shown', async ({
+  data,
+  router,
+  render,
+  settle,
+}) => {
+  const partner = factory.user({ name: 'Pat Partner' });
+  const album = factory.album({ albumName: 'Trip' });
+  const partnerAsset = asset({ ownerId: partner.id });
+  data.addUsers(partner);
+  data.addAssets([partnerAsset, asset({ ownerId: data.user.id })]).addAlbums(album);
+  data.addToAlbum(album.id, partnerAsset);
+  // the album filter makes the page request album ids although labels are off
+  await router.goto(`${Route.allPhotos()}?albums=${album.id}`);
+  await render(Page, load);
+  await settle();
+
+  await expect.poll(() => page.getByText('Pat Partner').elements()).toHaveLength(1);
+  expect(page.getByTestId('album-labels-owner').element().textContent?.trim()).toBe('Pat Partner');
+  expect(document.querySelector('[data-testid="album-chip"]')).toBeNull();
+});

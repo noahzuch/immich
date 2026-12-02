@@ -290,6 +290,10 @@ D-53: [accepted] **Supersedes D-51's single row: owner and album chips form one 
 - Evaluated: owner below the chips vs. owner on top; icons at 12 px.
 - Chosen because: user feedback on the running stack — in one shared wrapping row the owner jumped between "after the chips" and "above them" depending on width; user picked owner on top and approved the icons ("Icons look great").
 
+D-54: [accepted] **Lifts the "NEVER edit `Thumbnail.svelte`" boundary for one purpose: upstream's owner-name badge (album page, "View asset owners") becomes the same translucent pill with the `mdiAccount` icon as the All photos overlay (D-53), so owner labels look the same everywhere. All photos itself draws the owner pill through its overlay in both label modes (labels off: owner pill only, no chips) and passes an empty `albumUsers` to `<Timeline>`. Supersedes the "labels off → upstream badge" part of D-51.**
+- Evaluated: (1) keep `Thumbnail.svelte` untouched, consistent only within All photos; (2) edit the badge block (~10 lines) for app-wide consistency.
+- Chosen because: user choice (2) after seeing the owner label switch style between labels on/off. Accepted cost: an edit in an upstream hotspot file (rebase conflicts; upgrade checklist entry added); a candidate for a separate upstream contribution.
+
 ## Rejected Approaches
 
 "Remove from album" action on All photos (while one album is filtered): not wanted (D-36).

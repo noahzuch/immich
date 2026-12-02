@@ -99,6 +99,7 @@ upgrade branch), not in a new trailing commit.
 Feature-specific comparisons:
 
 - **All photos selection bar:** compare `web/src/routes/(user)/photos/[[assetId=id]]/+page.svelte` with `web/src/routes/(user)/all-photos/[[photos=photos]]/[[assetId=id]]/+page.svelte` and port new Photos actions.
+- **Owner badge pill:** `web/src/lib/components/assets/thumbnail/Thumbnail.svelte` carries a fork edit in the owner-badge block (pill + `mdiAccount` icon, marked `fork(all-photos)`); on conflicts keep upstream's logic and re-apply the pill markup.
 - **All photos album visibility:** compare `visibleAlbumIds` in `server/src/repositories/asset.repository.ts` with `inSharedAlbum` in `server/src/utils/database.ts` (same access rule) and follow upstream changes.
 
 ## 6. CI via draft PR

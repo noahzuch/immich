@@ -23,12 +23,14 @@ const seedAlbums = (data: MockData) => {
   return { albumA, albumB, inA, inB, loose };
 };
 
-const createAllPhotos = (page: Page, app: App) => ({
+const createAllPhotos = (page: Page) => ({
   // The chip overlay is a sibling of the thumbnail inside the layout cell.
   chips: (target: { id: string }) => page.locator(`[data-asset-id="${target.id}"]`).getByTestId('album-chip'),
   labels: (target: { id: string }) => page.locator(`[data-asset-id="${target.id}"]`).getByTestId('album-labels'),
   tooltip: page.locator('[data-tooltip-content]'),
-  ownerName: (target: { id: string }, name: string) => app.timeline.thumbnail(target).getByText(name, { exact: true }),
+  // Owner names are drawn by the same overlay (owner pill), not by the upstream thumbnail badge.
+  ownerName: (target: { id: string }, name: string) =>
+    page.locator(`[data-asset-id="${target.id}"]`).getByTestId('album-labels-owner').getByText(name, { exact: true }),
   displayOption: async (name: string) => {
     await page.getByRole('button', { name: 'display_options', exact: true }).click();
     await page.getByRole('menuitem', { name, exact: true }).click();
@@ -75,7 +77,7 @@ test.describe('/all-photos', () => {
 
   test('ignores websocket uploads after load and after re-initialisation (AC-11)', async ({ page, data, api, app }) => {
     const { inA } = seedAlbums(data);
-    const allPhotosPage = createAllPhotos(page, app);
+    const allPhotosPage = createAllPhotos(page);
     await page.goto(allPhotos());
     await expect(app.timeline.thumbnail(inA)).toBeVisible();
     await expectNoThumbnailAfterUpload(page, app, api);
@@ -103,7 +105,7 @@ test.describe('/all-photos', () => {
 
   test('display options and filter dialog drive the real router', async ({ page, data, app }) => {
     const { albumB, inA, inB, loose } = seedAlbums(data);
-    const allPhotosPage = createAllPhotos(page, app);
+    const allPhotosPage = createAllPhotos(page);
     await page.goto(allPhotos());
     await expect(app.timeline.thumbnails).toHaveCount(3);
     await expect(allPhotosPage.chips(inA)).toHaveCount(0);
@@ -123,7 +125,7 @@ test.describe('/all-photos', () => {
 
   test('a click on a chip opens the viewer (AC-30)', async ({ page, data, app }) => {
     const { inA } = seedAlbums(data);
-    const allPhotosPage = createAllPhotos(page, app);
+    const allPhotosPage = createAllPhotos(page);
     await page.goto(allPhotos('?labels=1'));
     await expect(allPhotosPage.chips(inA)).toHaveText(['Album A']);
 
@@ -137,14 +139,14 @@ test.describe('/all-photos', () => {
     await app.viewer.waitForAsset(inA);
   });
 
-  test('hovering the chips lists all albums newest first (AC-31)', async ({ page, data, app }) => {
+  test('hovering the chips lists all albums newest first (AC-31)', async ({ page, data }) => {
     const target = asset(0);
     const albums = [1, 5, 3, 2, 4].map((month) => album(`Album ${month}`, `2024-0${month}-01T00:00:00.000Z`));
     data.addAssets(target).addAlbums(albums);
     for (const { id } of albums) {
       data.addToAlbum(id, target);
     }
-    const allPhotosPage = createAllPhotos(page, app);
+    const allPhotosPage = createAllPhotos(page);
     await page.goto(allPhotos('?labels=1'));
     await expect(allPhotosPage.chips(target)).toHaveText(['Album 5', 'Album 4', '+3']);
     await expect(allPhotosPage.tooltip).toHaveCount(0);
@@ -170,7 +172,7 @@ test.describe('/all-photos', () => {
     });
     data.addUsers([partner, sharer]).addAssets([own, partnerAsset, sharedAsset]);
     data.addAlbums(sharedAlbum).addToAlbum(sharedAlbum.id, sharedAsset);
-    const allPhotosPage = createAllPhotos(page, app);
+    const allPhotosPage = createAllPhotos(page);
     await page.goto(allPhotos());
 
     await expect(allPhotosPage.ownerName(partnerAsset, 'Pat Partner')).toBeVisible();
@@ -185,11 +187,11 @@ test.describe('/all-photos', () => {
     expect(api.getUser.calls).not.toContainEqual({ params: { id: data.user.id } });
   });
 
-  test('loads an unknown owner once for all of their assets (AC-34)', async ({ page, data, api, app }) => {
+  test('loads an unknown owner once for all of their assets (AC-34)', async ({ page, data, api }) => {
     const stranger = factory.user({ name: 'Una Unknown' });
     const [first, second] = [asset(0, { ownerId: stranger.id }), asset(1, { ownerId: stranger.id })];
     data.addUsers(stranger).addAssets([first, second]);
-    const allPhotosPage = createAllPhotos(page, app);
+    const allPhotosPage = createAllPhotos(page);
     await page.goto(allPhotos());
 
     await expect(allPhotosPage.ownerName(first, 'Una Unknown')).toBeVisible();

@@ -40,6 +40,7 @@
   import { getStackBulkActions } from '#lib/services/stack.service.ts';
   import { type OnLink, type OnUnlink } from '#lib/utils/actions.ts';
   import { openFileUploadDialog } from '#lib/utils/file-uploader.ts';
+  import type { AlbumResponseDto } from '@immich/sdk';
   import { ActionButton, Button, CommandPaletteDefaultProvider, IconButton, modalManager } from '@immich/ui';
   import {
     mdiAccountEye,
@@ -85,6 +86,9 @@
     () => ({ queries: ownerIds.map((id) => getOwnerUserQuery(id)) }),
     () => queryClient,
   );
+  // Owner names are drawn by the fork overlay (pill + icon) in both label modes, so upstream's badge gets no users;
+  // without labels the overlay gets no albums and shows only the owner.
+  const noAlbums: ReadonlyMap<string, AlbumResponseDto> = new Map();
   const albumUsers = $derived(
     validState.showOwners ? ownerQueries.map((query) => query.data).filter((user) => user !== undefined) : [],
   );
@@ -204,12 +208,12 @@
     enableRouting={true}
     bind:timelineManager
     {options}
-    albumUsers={validState.showLabels ? [] : albumUsers}
+    albumUsers={[]}
     assetInteraction={assetMultiSelectManager}
     removeAction={AssetAction.ARCHIVE}
     onEscape={handleEscape}
     withStacked
-    customThumbnailLayout={validState.showLabels ? labels : undefined}
+    customThumbnailLayout={labels}
   >
     {#snippet empty()}
       {#if isFilterActive(validState)}
@@ -227,7 +231,7 @@
 {#snippet labels(asset: Parameters<typeof AlbumLabels>[1]['asset'])}
   <AlbumLabels
     {asset}
-    {albumsById}
+    albumsById={validState.showLabels ? albumsById : noAlbums}
     owner={albumUsers.find((user) => user.id === asset.ownerId)}
     selected={assetMultiSelectManager.hasSelectedAsset(asset.id)}
   />
