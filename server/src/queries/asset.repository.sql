@@ -396,32 +396,28 @@ with
             "album_asset"."assetId" = "asset"."id"
             and "album_asset"."albumId" = any ($1::uuid[])
         )
-        or not exists (
+        or not "asset"."id" in (
           select
-            1 as "exists"
+            "album_asset"."assetId"
           from
             "album_asset"
             inner join "album" on "album"."id" = "album_asset"."albumId"
             and "album"."deletedAt" is null
             inner join "album_user" on "album_user"."albumId" = "album"."id"
             and "album_user"."userId" = $2
-          where
-            "album_asset"."assetId" = "asset"."id"
         )
       )
       and (
         "asset"."ownerId" = any ($3::uuid[])
-        or exists (
+        or "asset"."id" in (
           select
-            1 as "exists"
+            "album_asset"."assetId"
           from
             "album_asset"
             inner join "album" on "album"."id" = "album_asset"."albumId"
             and "album"."deletedAt" is null
             inner join "album_user" on "album_user"."albumId" = "album"."id"
             and "album_user"."userId" = $4
-          where
-            "album_asset"."assetId" = "asset"."id"
         )
       )
   )
@@ -615,32 +611,28 @@ with
             "album_asset"."assetId" = "asset"."id"
             and "album_asset"."albumId" = any ($5::uuid[])
         )
-        or not exists (
+        or not "asset"."id" in (
           select
-            1 as "exists"
+            "album_asset"."assetId"
           from
             "album_asset"
             inner join "album" on "album"."id" = "album_asset"."albumId"
             and "album"."deletedAt" is null
             inner join "album_user" on "album_user"."albumId" = "album"."id"
             and "album_user"."userId" = $6
-          where
-            "album_asset"."assetId" = "asset"."id"
         )
       )
       and (
         "asset"."ownerId" = any ($7::uuid[])
-        or exists (
+        or "asset"."id" in (
           select
-            1 as "exists"
+            "album_asset"."assetId"
           from
             "album_asset"
             inner join "album" on "album"."id" = "album_asset"."albumId"
             and "album"."deletedAt" is null
             inner join "album_user" on "album_user"."albumId" = "album"."id"
             and "album_user"."userId" = $8
-          where
-            "album_asset"."assetId" = "asset"."id"
         )
       )
       and not exists (

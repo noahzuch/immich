@@ -39,7 +39,6 @@ import {
   anyUuid,
   asUuid,
   hasPeople,
-  inSharedAlbum,
   removeUndefinedKeys,
   truncatedDate,
   unnest,
@@ -106,6 +105,23 @@ export interface TimeBucketOptions extends AssetBuilderOptions {
   orderBy?: AssetOrderBy;
 }
 
+// fork(all-photos): uncorrelated semi-join equivalent of `inSharedAlbum` (utils/database.ts) — assets in a non-deleted
+// album the user has an `album_user` row for. Planned as a hash semi-join instead of a per-asset EXISTS.
+const inVisibleAlbum = (eb: ExpressionBuilder<DB, 'asset'>, userId: string) =>
+  eb(
+    'asset.id',
+    'in',
+    eb
+      .selectFrom('album_asset')
+      .innerJoin('album', (join) =>
+        join.onRef('album.id', '=', 'album_asset.albumId').on('album.deletedAt', 'is', null),
+      )
+      .innerJoin('album_user', (join) =>
+        join.onRef('album_user.albumId', '=', 'album.id').on('album_user.userId', '=', userId),
+      )
+      .select('album_asset.assetId'),
+  );
+
 // fork(all-photos): album filter of the All-photos timeline — in any of `albumIds` OR in no album visible to the user
 const withAlbumFilter = <O>(qb: SelectQueryBuilder<DB, 'asset', O>, options: TimeBucketOptions, userId: string) =>
   qb.where((eb) => {
@@ -121,7 +137,7 @@ const withAlbumFilter = <O>(qb: SelectQueryBuilder<DB, 'asset', O>, options: Tim
       );
     }
     if (options.isNotInAlbum) {
-      branches.push(eb.not(inSharedAlbum(userId, 'asset.id')));
+      branches.push(eb.not(inVisibleAlbum(eb, userId)));
     }
     return eb.or(branches);
   });
@@ -833,7 +849,7 @@ export class AssetRepository {
               // TODO this should become a shared `hasAccess` style helper once implement sharing in more places
               const isOwner = eb('asset.ownerId', '=', anyUuid(options.userIds!));
               return options.personId || options.withSharedAlbums
-                ? eb.or([isOwner, inSharedAlbum(auth.user.id, 'asset.id')])
+                ? eb.or([isOwner, inVisibleAlbum(eb, auth.user.id)])
                 : isOwner;
             }),
           )
@@ -962,7 +978,7 @@ export class AssetRepository {
             qb.where((eb) => {
               const isOwner = eb('asset.ownerId', '=', anyUuid(options.userIds!));
               return options.personId || options.withSharedAlbums
-                ? eb.or([isOwner, inSharedAlbum(auth.user.id, 'asset.id')])
+                ? eb.or([isOwner, inVisibleAlbum(eb, auth.user.id)])
                 : isOwner;
             }),
           )
