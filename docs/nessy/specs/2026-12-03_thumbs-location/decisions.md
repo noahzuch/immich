@@ -376,6 +376,23 @@ copies every returned row instead of looking up the edited and unedited variant 
   upstream thumbnail variant is picked up without code change), uses one consistent snapshot instead of two lookups,
   and saves a query. (Source: user, 2026-12-04)
 
+## Manual verification (2026-12-04, `mise dev`)
+
+F-21: [verified] End-to-end in the dev stack with the cache mounted at `/thumb-cache`:
+- startup: "Thumbnail cache enabled at /thumb-cache", sync "copied 55, pruned 0", 55 files in the `ab/cd` layout;
+- copy on view (cache emptied first): 40 distinct misses → 40 `ThumbnailCacheRequest` sent by the API worker and
+  received by the microservices worker → 39 copied (one skipped by the concurrency limit, by design), no errors,
+  no temp files left; later views logged `Thumbnail cache hit`;
+- rotate: edited thumbnail row written at 23:13:40.148 (new `updateId`), the `JobSuccess` refresh copied it before
+  the next request (23:13:40.196 was a cache hit on the new file); cached copies byte-identical to the media files.
+(Source: server logs with timestamps, sha256 of cache vs media files)
+
+F-22: [verified] After rotating a photo, the web timeline keeps showing the old thumbnail until the page is
+reloaded. Cause: the timeline keeps the asset's old thumbhash, so it requests the old thumbnail URL
+(`c=<old thumbhash>`), which the browser answers from its HTTP cache without contacting the server. This is
+pre-existing upstream behaviour: reproduced with the cache disabled (A/B test), and unrelated to this feature; a
+reload shows the rotated thumbnail (served from the cache). (Source: request log, A/B test by the user)
+
 ## Open Questions / Assumptions
 
 Q-1: [assumption] Actual size split thumbnail vs. preview vs. fullsize on the user's server.
