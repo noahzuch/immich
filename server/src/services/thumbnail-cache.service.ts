@@ -79,26 +79,18 @@ export class ThumbnailCacheService extends BaseService {
     }
 
     let pruned = 0;
-    const walk = this.storageRepository.walk({
-      pathsToCrawl: [root],
-      includeHidden: false,
-      exclusionPatterns: [],
-      take: 1000,
-    });
-    for await (const batch of walk) {
-      for (const file of batch) {
-        if (!file.startsWith(`${root}/`)) {
-          continue;
-        }
+    for (const file of await this.listCacheFiles(root)) {
+      if (!file.startsWith(`${root}/`)) {
+        continue;
+      }
 
-        try {
-          if (await this.isPrunable(file, expected)) {
-            await this.storageRepository.unlink(file);
-            pruned++;
-          }
-        } catch (error) {
-          this.logger.warn(`Failed to prune cached thumbnail ${file}: ${error}`);
+      try {
+        if (await this.isPrunable(file, expected)) {
+          await this.storageRepository.unlink(file);
+          pruned++;
         }
+      } catch (error) {
+        this.logger.warn(`Failed to prune cached thumbnail ${file}: ${error}`);
       }
     }
 
@@ -112,13 +104,45 @@ export class ThumbnailCacheService extends BaseService {
     return JobStatus.Success;
   }
 
+  // the cache layout is fixed (<root>/<ab>/<cd>/<file>); walk() would skip temp files (unsupported extension)
+  private async listCacheFiles(root: string): Promise<string[]> {
+    const files: string[] = [];
+    for (const first of await this.listEntries(root, 'directory')) {
+      for (const second of await this.listEntries(first, 'directory')) {
+        files.push(...(await this.listEntries(second, 'file')));
+      }
+    }
+    return files;
+  }
+
+  private async listEntries(folder: string, kind: 'file' | 'directory'): Promise<string[]> {
+    try {
+      const entries = await this.storageRepository.readdirWithTypes(folder);
+      return entries
+        .filter((entry) => (kind === 'file' ? entry.isFile() : entry.isDirectory()))
+        .map((entry) => join(folder, entry.name));
+    } catch (error) {
+      this.logger.warn(`Failed to list thumbnail cache folder ${folder}: ${error}`);
+      return [];
+    }
+  }
+
+  private async isStale(file: string): Promise<boolean> {
+    const { mtimeMs } = await this.storageRepository.stat(file);
+    return Date.now() - mtimeMs > STALE_TMP_AGE_MS;
+  }
+
   private async isPrunable(file: string, expected: Set<string>): Promise<boolean> {
     const name = basename(file);
     if (THUMBNAIL_CACHE_TMP_REGEX.test(name)) {
-      const { mtimeMs } = await this.storageRepository.stat(file);
-      return Date.now() - mtimeMs > STALE_TMP_AGE_MS;
+      return this.isStale(file);
     }
 
-    return THUMBNAIL_CACHE_FILE_REGEX.test(name) && !expected.has(file);
+    if (!THUMBNAIL_CACHE_FILE_REGEX.test(name) || expected.has(file)) {
+      return false;
+    }
+
+    // a thumbnail refreshed while the job was running is not in the expected set yet
+    return this.isStale(file);
   }
 }

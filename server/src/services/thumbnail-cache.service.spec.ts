@@ -1,4 +1,4 @@
-import { Stats } from 'node:fs';
+import { Dirent, Stats } from 'node:fs';
 import { StorageCore } from 'src/cores/storage.core.js';
 import { ThumbnailCacheCore, ThumbnailCacheFile } from 'src/cores/thumbnail-cache.core.js';
 import { DatabaseLock, JobName, JobStatus } from 'src/enum.js';
@@ -23,6 +23,10 @@ const row = (assetId: string): ThumbnailCacheFile => ({
   updateId: currentUpdateId,
   path: `/data/thumbs/user/ab/cd/${assetId}_thumbnail.webp`,
 });
+
+const dir = (name: string) => ({ name, isFile: () => false, isDirectory: () => true }) as unknown as Dirent;
+const file = (name: string) => ({ name, isFile: () => true, isDirectory: () => false }) as unknown as Dirent;
+const other = (name: string) => ({ name, isFile: () => false, isDirectory: () => false }) as unknown as Dirent;
 
 const setEnv = (mocks: ServiceMocks, location: string | undefined) => {
   mocks.config.getEnv.mockReturnValue(
@@ -87,6 +91,7 @@ describe(ThumbnailCacheService.name, () => {
       await expect(sut.onBootstrap()).resolves.toBeUndefined();
 
       expect(mocks.logger.error).toHaveBeenCalledTimes(1);
+      expect(mocks.logger.error).toHaveBeenCalledWith(expect.stringContaining('not writable'));
       expect(ThumbnailCacheCore.isEnabled()).toBe(false);
     });
 
@@ -181,58 +186,93 @@ describe(ThumbnailCacheService.name, () => {
     });
 
     describe('prune', () => {
-      const current = `/cache/ab/cd/${assetA}_thumbnail_${currentUpdateId}.webp`;
-      const old = `/cache/ab/cd/${assetA}_thumbnail_${oldUpdateId}.webp`;
-      const deleted = `/cache/ef/01/${deletedAsset}_thumbnail_${otherUpdateId}.webp`;
+      const HOUR = 60 * 60 * 1000;
+      const MINUTE = 60 * 1000;
+
+      const currentName = `${assetA}_thumbnail_${currentUpdateId}.webp`;
+      const oldName = `${assetA}_thumbnail_${oldUpdateId}.webp`;
+      const freshName = `${assetC}_thumbnail_${oldUpdateId}.webp`;
+      const deletedName = `${deletedAsset}_thumbnail_${otherUpdateId}.webp`;
+      const staleTmpName = `${assetB}_thumbnail_${otherUpdateId}.webp.tmp-0a1b2c3d`;
+      const freshTmpName = `${assetC}_thumbnail_${otherUpdateId}.webp.tmp-0a1b2c3d`;
+
+      const current = `/cache/ab/cd/${currentName}`;
+      const old = `/cache/ab/cd/${oldName}`;
+      const fresh = `/cache/ab/cd/${freshName}`;
+      const deleted = `/cache/ef/01/${deletedName}`;
       const notes = '/cache/ab/cd/notes.txt';
-      const staleTmp = `/cache/ab/cd/${assetB}_thumbnail_${otherUpdateId}.webp.tmp-0a1b2c3d`;
-      const freshTmp = `/cache/ab/cd/${assetC}_thumbnail_${otherUpdateId}.webp.tmp-0a1b2c3d`;
+      const staleTmp = `/cache/ab/cd/${staleTmpName}`;
+      const freshTmp = `/cache/ab/cd/${freshTmpName}`;
+      const link = '/cache/ab/cd/link.webp';
+
+      const ages: Record<string, number> = { [old]: 2 * HOUR, [deleted]: 2 * HOUR, [staleTmp]: 2 * HOUR };
 
       beforeEach(() => {
         ThumbnailCacheCore.enable('/cache', 0);
         mocks.assetJob.streamThumbnailCacheFiles.mockReturnValue(makeStream([row(assetA)]));
         mocks.storage.checkFileExists.mockResolvedValue(true);
-        mocks.storage.walk.mockImplementation(() =>
-          makeStream([
-            [current, old, deleted, notes],
-            [staleTmp, freshTmp],
-          ]),
-        );
-        mocks.storage.stat.mockImplementation((path) => {
-          const age = path === staleTmp ? 2 * 60 * 60 * 1000 : 5 * 60 * 1000;
-          return Promise.resolve({ mtimeMs: Date.now() - age } as Stats);
+        mocks.storage.readdirWithTypes.mockImplementation((folder) => {
+          const listing: Record<string, Dirent[]> = {
+            '/cache': [dir('ab'), dir('ef'), file('stray.webp')],
+            '/cache/ab': [dir('cd'), file('loose.webp')],
+            '/cache/ef': [dir('01')],
+            '/cache/ab/cd': [
+              file(currentName),
+              file(oldName),
+              file(freshName),
+              file('notes.txt'),
+              file(staleTmpName),
+              file(freshTmpName),
+              other('link.webp'),
+              dir('sub'),
+            ],
+            '/cache/ef/01': [file(deletedName)],
+          };
+          return Promise.resolve(listing[folder] ?? []);
         });
+        mocks.storage.stat.mockImplementation((path) =>
+          Promise.resolve({ mtimeMs: Date.now() - (ages[path] ?? 5 * MINUTE) } as Stats),
+        );
       });
 
       it('should remove outdated, orphaned and stale temporary files', async () => {
         await expect(sut.handleThumbnailCacheSync()).resolves.toBe(JobStatus.Success);
 
-        expect(mocks.storage.walk).toHaveBeenCalledWith(expect.objectContaining({ pathsToCrawl: ['/cache'] }));
         expect(mocks.storage.unlink).toHaveBeenCalledTimes(3);
         expect(mocks.storage.unlink).toHaveBeenCalledWith(old);
         expect(mocks.storage.unlink).toHaveBeenCalledWith(deleted);
         expect(mocks.storage.unlink).toHaveBeenCalledWith(staleTmp);
-        expect(mocks.storage.unlink).not.toHaveBeenCalledWith(current);
-        expect(mocks.storage.unlink).not.toHaveBeenCalledWith(notes);
-        expect(mocks.storage.unlink).not.toHaveBeenCalledWith(freshTmp);
         expect(mocks.storage.removeEmptyDirs).toHaveBeenCalledWith('/cache');
         expect(mocks.logger.log).toHaveBeenCalledWith(expect.stringContaining('pruned 3'));
       });
 
-      it('should never delete files outside the cache root', async () => {
-        mocks.storage.walk.mockImplementation(() =>
-          makeStream([
-            [current, old, deleted, notes, staleTmp, freshTmp],
-            [
-              `/data/thumbs/ab/cd/${assetB}_thumbnail_${otherUpdateId}.webp`,
-              `/cache-other/${deletedAsset}_thumbnail_${otherUpdateId}.webp`,
-            ],
-          ]),
-        );
-
+      it('should keep current, recently modified, foreign and non-file entries', async () => {
         await sut.handleThumbnailCacheSync();
 
-        expect(mocks.storage.unlink).toHaveBeenCalledTimes(3);
+        for (const kept of [current, fresh, freshTmp, notes, link, '/cache/stray.webp', '/cache/ab/loose.webp']) {
+          expect(mocks.storage.unlink).not.toHaveBeenCalledWith(kept);
+        }
+        expect(mocks.storage.stat).not.toHaveBeenCalledWith(current);
+        expect(mocks.storage.stat).not.toHaveBeenCalledWith(notes);
+      });
+
+      it('should log and skip a folder that cannot be listed', async () => {
+        const listing = mocks.storage.readdirWithTypes.getMockImplementation()!;
+        mocks.storage.readdirWithTypes.mockImplementation((folder) =>
+          folder === '/cache/ab/cd' ? Promise.reject(new Error('EACCES')) : listing(folder),
+        );
+
+        await expect(sut.handleThumbnailCacheSync()).resolves.toBe(JobStatus.Success);
+
+        expect(mocks.logger.warn).toHaveBeenCalledWith(expect.stringContaining('/cache/ab/cd'));
+        expect(mocks.storage.unlink).toHaveBeenCalledTimes(1);
+        expect(mocks.storage.unlink).toHaveBeenCalledWith(deleted);
+      });
+
+      it('should only delete files inside the cache root', async () => {
+        await sut.handleThumbnailCacheSync();
+
+        expect(mocks.storage.unlink).toHaveBeenCalled();
         for (const [path] of mocks.storage.unlink.mock.calls) {
           expect(path.startsWith('/cache/')).toBe(true);
         }
@@ -254,7 +294,15 @@ describe(ThumbnailCacheService.name, () => {
       mocks.assetJob.streamThumbnailCacheFiles.mockReturnValue(makeStream([row(assetB)]));
       mocks.storage.checkFileExists.mockResolvedValue(false);
       const old = `/cache/ab/cd/${assetA}_thumbnail_${oldUpdateId}.webp`;
-      mocks.storage.walk.mockImplementation(() => makeStream([[old]]));
+      mocks.storage.readdirWithTypes.mockImplementation((folder) => {
+        const listing: Record<string, Dirent[]> = {
+          '/cache': [dir('ab')],
+          '/cache/ab': [dir('cd')],
+          '/cache/ab/cd': [file(`${assetA}_thumbnail_${oldUpdateId}.webp`)],
+        };
+        return Promise.resolve(listing[folder] ?? []);
+      });
+      mocks.storage.stat.mockResolvedValue({ mtimeMs: Date.now() - 2 * 60 * 60 * 1000 } as Stats);
 
       await expect(sut.handleThumbnailCacheSync()).resolves.toBe(JobStatus.Success);
 
