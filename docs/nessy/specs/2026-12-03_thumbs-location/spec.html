@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thumbnail SSD cache – spec</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<h1>Thumbnail SSD cache</h1>
+<p class="sub">Spec · noahzuch/immich fork · branch <code>feat/thumbs-location</code> · journal: <code>decisions.md</code></p>
+
+<div class="card"><b>Decision Journal:</b> rationale, rejected alternatives and implicit knowledge are in <code>decisions.md</code> (same folder). On ambiguity, check there first before choosing your own interpretation.</div>
+
+<h2>Goal</h2>
+<p>Serve the timeline grid thumbnails from a local SSD while all derived images (thumbnails, previews,
+fullsize, face crops) keep living on the Storage Box. The SSD holds only a rebuildable copy of the
+thumbnails. (F-1, F-7, D-1)</p>
+
+<h2>Context</h2>
+<ul>
+<li>Deployment: Hetzner Cloud server, <code>UPLOAD_LOCATION</code> incl. <code>thumbs/</code> on a
+network-mounted Storage Box; local SSD is small and holds system + DB. The grid is slow because every
+thumbnail read is a network round trip. (F-6, F-7)</li>
+<li>Upstream stores thumbnail, preview, fullsize and face crops in the same <code>thumbs/</code> folder;
+mounting it elsewhere moves all of them. There is no upstream switch for thumbnails only. (F-2, F-8)</li>
+<li>Derived-file paths are absolute paths in <code>asset_file.path</code>. All grid reads go through
+<code>AssetMediaService.viewThumbnail()</code>. (F-4, F-9)</li>
+</ul>
+
+<h2>Design</h2>
+<h3>Approach</h3>
+<p>An optional read cache inside the Immich server, enabled by a new env variable
+(working name <code>IMMICH_THUMBNAIL_CACHE_LOCATION</code>). If unset, behaviour is exactly upstream.
+The Storage Box stays the primary and only backed-up location; database paths do not change. (D-1, D-2)</p>
+<svg viewBox="0 0 760 250" width="100%" role="img" aria-label="Request flow with an SSD cache in front of the Storage Box">
+  <style>
+    .b{fill:var(--card);stroke:var(--border);stroke-width:1.5}
+    .hl{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5}
+    .ok{fill:var(--ok-soft);stroke:var(--ok);stroke-width:1.5}
+    .w{fill:var(--warn-soft);stroke:var(--warn);stroke-width:1.5}
+    .t{fill:var(--fg);font:13px sans-serif}
+    .m{fill:var(--muted);font:12px sans-serif}
+    .l{stroke:var(--muted);stroke-width:1.4;fill:none}
+    .lo{stroke:var(--ok);stroke-width:2;fill:none}
+  </style>
+  <rect class="b" x="10" y="100" width="110" height="44" rx="8"/><text class="t" x="28" y="127">Browser grid</text>
+  <path class="l" d="M120 122 H170"/>
+  <rect class="hl" x="170" y="80" width="200" height="84" rx="8"/>
+  <text class="t" x="184" y="104">Immich server</text>
+  <text class="m" x="184" y="124">viewThumbnail(): auth check,</text>
+  <text class="m" x="184" y="142">DB lookup of file path</text>
+  <path class="lo" d="M370 105 H450 V60 H480"/>
+  <rect class="ok" x="480" y="30" width="270" height="56" rx="8"/>
+  <text class="t" x="494" y="54">SSD cache (optional)</text>
+  <text class="m" x="494" y="74">thumbnails only · rebuildable</text>
+  <path class="l" d="M370 140 H450 V185 H480" stroke-dasharray="5 4"/>
+  <rect class="w" x="480" y="160" width="270" height="56" rx="8"/>
+  <text class="t" x="494" y="184">Storage Box thumbs/ (primary)</text>
+  <text class="m" x="494" y="204">all variants · backed up as today</text>
+  <text class="m" x="380" y="235">solid = cache hit · dashed = miss / write-through</text>
+</svg>
+
+<h3>Components</h3>
+<p>Fork-isolated: one new service holds all logic; upstream files get thin wiring only. (D-7, D-10)</p>
+<table>
+<tr><th>File</th><th>Change</th></tr>
+<tr><td><code>server/src/cores/thumbnail-cache.core.ts</code> (new, + <code>.spec.ts</code>)</td><td>module-level enabled state, cache path from <code>updateId</code>, free-space guard, atomic copy (temp file + rename), read-through <code>resolve</code>, <code>replace</code> (D-16)</td></tr>
+<tr><td><code>server/src/services/thumbnail-cache.service.ts</code> (new, + <code>.spec.ts</code>)</td><td>bootstrap validation in every worker, <code>ThumbnailCacheSync</code> handler, bootstrap queuing (D-16)</td></tr>
+<tr><td><code>asset-media.service.ts</code></td><td><code>viewThumbnail()</code> asks the service for a cached path for <code>size=thumbnail</code></td></tr>
+<tr><td><code>media.service.ts</code></td><td><code>syncFiles()</code> (common sink of both thumbnail jobs): call <code>ThumbnailCacheService.replace(file)</code> for every generated thumbnail, whether or not its row was upserted (D-10)</td></tr>
+<tr><td><code>queue.service.ts</code></td><td><code>handleNightlyJobs()</code> adds the sync job while the cache is enabled</td></tr>
+<tr><td><code>asset.repository.ts</code></td><td><code>getForThumbnail()</code> also selects <code>asset_file.updateId</code> (no extra query, F-16)</td></tr>
+<tr><td><code>asset-job.repository.ts</code></td><td>new streamed query over thumbnail rows for the sync job</td></tr>
+<tr><td><code>enum.ts</code></td><td><code>JobName.ThumbnailCacheSync</code>, <code>DatabaseLock.ThumbnailCacheSync</code> (additive; OpenAPI, Dart client and SQL docs regenerated)</td></tr>
+<tr><td><code>env.dto.ts</code>, <code>config.repository.ts</code></td><td><code>IMMICH_THUMBNAIL_CACHE_LOCATION</code>, <code>IMMICH_THUMBNAIL_CACHE_MIN_FREE</code> (default 5 GB)</td></tr>
+<tr><td><code>docs/fork/README.md</code></td><td>feature list entry + deployment note (D-9 g)</td></tr>
+<tr><td>service registration</td><td>add <code>ThumbnailCacheService</code> to the service list</td></tr>
+</table>
+
+<h3>Filling the cache</h3>
+<ul>
+<li><b>Scope:</b> only files of type <code>thumbnail</code> (incl. edited and video thumbnails). Previews,
+fullsize and face crops are not cached. Web, mobile and shared links benefit through the same endpoint;
+no client changes. (D-9 b, c)</li>
+<li><b>Write-through / replace:</b> <code>MediaService.syncFiles()</code> calls
+<code>replace(file)</code> for every generated thumbnail. <code>replace</code> first deletes every cached
+copy for that asset and edited-flag, then copies the new file with the guarded copy. If the copy fails,
+no copy exists and the next request is a miss. This is needed because a thumbnail regenerated under an
+unchanged row keeps its <code>updateId</code> (F-17). (D-10)</li>
+<li><b>Read-through:</b> on a miss <code>viewThumbnail()</code> answers immediately from the Storage Box
+and starts <code>fill()</code> without awaiting it. Guards: in-flight set (no duplicate copies), at most
+~4 concurrent copies (excess skipped), free-space guard, all errors caught and logged. Every copy goes to
+<code>&lt;final&gt;.tmp-&lt;random&gt;</code> and is then renamed atomically. (D-9 a)</li>
+<li><b>One guarded copy function</b> is used by write-through, read-through and the sync job: free-space guard, temp file + atomic rename, errors caught and logged. (D-13)</li>
+<li><b>Sync job:</b> new housekeeping job <code>ThumbnailCacheSync</code> on the existing
+<code>BackgroundTask</code> queue. It copies thumbnails missing in the cache and deletes cache files that
+match no current row (only inside the cache root and only names matching <code>&lt;uuid&gt;_thumbnail[_edited]_&lt;uuid&gt;.&lt;ext&gt;</code>), plus <code>*.tmp-*</code> files older than 1 hour. It logs copied/pruned counts. Queued at startup by the microservices worker behind a database lock (pattern of
+the version check) and nightly together with the other nightly tasks, both only while the cache is
+enabled (configured and passed the startup checks). One additive <code>JobName</code> enum value; no UI, no new strings, no nightly-task toggle.
+Skipped or lost copies are filled by this job. (D-6, D-11, D-13, D-14, F-15)</li>
+</ul>
+
+<h3>Configuration</h3>
+<ul>
+<li><code>IMMICH_THUMBNAIL_CACHE_LOCATION</code>: cache folder path; unset = feature off, exact upstream behaviour.</li>
+<li><code>IMMICH_THUMBNAIL_CACHE_MIN_FREE</code>: minimum free space in GB on the cache filesystem, default 5.</li>
+<li>Deployment: mount an SSD folder into the server container and set the variable (documented in
+<code>docs/fork/README.md</code>; real values stay on the server). (D-9 d, g)</li>
+</ul>
+
+<h3>Testing</h3>
+<ul>
+<li>Unit tests for <code>ThumbnailCacheService</code>: hit, miss, free-space guard, stale version, prune,
+disabled, broken folder. Updated unit test for <code>viewThumbnail()</code>. Medium test for the new
+streamed query.</li>
+<li>Manual check in <code>mise dev</code> with a cache folder. (D-9 e, f)</li>
+</ul>
+
+<h3>Freshness</h3>
+<p>Two mechanisms together:</p>
+<ul>
+<li><b>Versioned names:</b> <code>&lt;cacheRoot&gt;/ab/cd/&lt;assetId&gt;_thumbnail[_edited]_&lt;updateId&gt;.&lt;ext&gt;</code> (no owner folder, D-16).
+<code>getForThumbnail()</code> additionally selects <code>asset_file.updateId</code> (one more column in
+the existing query, no schema change, F-16). When a row is written (new path or flags), the
+<code>updated_at</code> trigger sets a new <code>updateId</code>, so an old copy is never served; the sync
+job prunes it. (D-10, F-13, F-17)</li>
+<li><b>Replace on regeneration:</b> for rewrites that leave the row untouched, the
+<code>syncFiles()</code> hook deletes and recopies (see Filling the cache). (D-10)</li>
+</ul>
+
+<h3>Space</h3>
+<p>No eviction. Before every copy the server checks free space on the cache filesystem; below a minimum
+(default 5 GB, configurable) it skips the copy and logs one warning. Serving is unaffected.
+Expected size for the current library: about 0.6 GB against 38 GB free. This is an estimate (about 20 KB per thumbnail, not measured on the server). (D-4, F-5, F-10, F-12, Q-1)</p>
+
+<h3>Error handling</h3>
+<p>At startup the service creates the cache folder if missing and does a test write. On failure it logs
+one clear error and runs with the cache disabled: everything is served from the Storage Box and no sync job
+is queued. A later failed cache read or copy falls back to the Storage Box for that request, is logged
+(rate-limited) and never reaches the client as an error. The cache is also disabled if its location
+equals, lies inside or contains the media location. On success startup logs
+"thumbnail cache enabled at &lt;path&gt;". Each request logs hit or miss at debug level. The cache folder
+gets no <code>.immich</code> marker and is not part of upstream's marker or integrity checks: it can never
+lie inside the media location, so the integrity crawl of <code>thumbs/</code> never sees it.
+(D-8, D-11, D-14, D-15, F-3)</p>
+
+<h2>Acceptance Criteria</h2>
+<ol class="ac">
+<li><b>AC-1</b> While <code>IMMICH_THUMBNAIL_CACHE_LOCATION</code> is unset, the server SHALL behave as upstream: no cache folder is created, no <code>ThumbnailCacheSync</code> job is queued and <code>viewThumbnail()</code> returns the stored path.<br><i>DoD:</i> unit tests "disabled" in <code>thumbnail-cache.service.spec.ts</code> and <code>asset-media.service.spec.ts</code> pass.</li>
+<li><b>AC-2</b> When a thumbnail of size <code>thumbnail</code> is requested and a cache file for its (assetId, isEdited, updateId) exists, the server SHALL serve the cache file.<br><i>DoD:</i> unit test "cache hit" passes; manual check in <code>mise dev</code>: second load of the grid shows cache hits in the debug log.</li>
+<li><b>AC-3</b> When a requested thumbnail is not in the cache, the server SHALL respond with the stored file without waiting for the copy, and SHALL start at most one copy per file with at most 4 concurrent copies.<br><i>DoD:</i> unit tests "miss responds before copy resolves", "duplicate miss copies once", "fifth concurrent copy skipped" pass.</li>
+<li><b>AC-4</b> If the access check of <code>viewThumbnail()</code> fails, the server SHALL NOT read, stat or fill the cache.<br><i>DoD:</i> unit test "access denied → cache service not called" passes.</li>
+<li><b>AC-5</b> When <code>syncFiles()</code> processes a generated thumbnail, the server SHALL delete all cached copies for that (assetId, isEdited) before copying the new file, also when the row is not upserted.<br><i>DoD:</i> unit tests in <code>media.service.spec.ts</code> ("replace called for unchanged row") and <code>thumbnail-cache.service.spec.ts</code> ("replace deletes before copy", "failed copy leaves no copy") pass; manual: rotate an image in <code>mise dev</code> → grid shows the rotated thumbnail.</li>
+<li><b>AC-6</b> The server SHALL NOT cache or serve from the cache any file type other than <code>thumbnail</code>.<br><i>DoD:</i> unit test "preview/fullsize bypass cache" passes.</li>
+<li><b>AC-7</b> If free space on the cache filesystem is below <code>IMMICH_THUMBNAIL_CACHE_MIN_FREE</code> (default 5 GB), the server SHALL skip every copy and log one warning.<br><i>DoD:</i> unit test "below min free → no copy, one warning" passes for write-through, read-through and sync.</li>
+<li><b>AC-8</b> If the cache folder cannot be created or written at startup, the server SHALL log one error and run with the cache disabled, and SHALL NOT fail to start.<br><i>DoD:</i> unit test "broken folder → disabled, bootstrap resolves" passes.</li>
+<li><b>AC-9</b> If the cache location equals, lies inside or contains the media location, the server SHALL disable the cache and log an error.<br><i>DoD:</i> unit tests for the three overlap cases pass.</li>
+<li><b>AC-10</b> When <code>ThumbnailCacheSync</code> runs, the server SHALL copy every thumbnail missing in the cache, delete cache files that match the cache name pattern but no current row, delete <code>*.tmp-*</code> files older than 1 hour, and SHALL NOT delete any other file.<br><i>DoD:</i> unit tests "sync copies missing", "prunes old version", "prunes deleted asset", "removes old tmp", "keeps foreign file" pass; medium test for the new streamed query passes.</li>
+<li><b>AC-11</b> While the cache is enabled, the server SHALL queue <code>ThumbnailCacheSync</code> on the <code>BackgroundTask</code> queue at bootstrap of the microservices worker behind <code>DatabaseLock.ThumbnailCacheSync</code> and in <code>handleNightlyJobs()</code>.<br><i>DoD:</i> unit tests in <code>thumbnail-cache.service.spec.ts</code> and <code>queue.service.spec.ts</code> pass.</li>
+<li><b>AC-12</b> When the server starts while the cache is enabled, it SHALL log "thumbnail cache enabled at &lt;path&gt;"; when a sync job finishes, it SHALL log the copied/pruned counts; when a thumbnail is served, it SHALL log hit or miss at debug level.<br><i>DoD:</i> observed in the <code>mise dev</code> server log.</li>
+<li><b>AC-13</b> When the server copies a thumbnail into the cache, it SHALL write a temp file and rename it atomically.<br><i>DoD:</i> unit test "copy writes tmp then renames" passes.</li>
+<li><b>AC-14</b> The API change SHALL be additive only (new <code>JobName</code> value) and no file under <code>server/src/schema</code> SHALL change.<br><i>DoD:</i> CI <code>check-openapi</code> green; <code>git diff main --stat -- server/src/schema</code> is empty; after <code>mise //:open-api</code> and <code>mise //:sql</code>, <code>git status --porcelain</code> is empty.</li>
+<li><b>AC-15</b> The change SHALL meet the fork Definition of Done for the server.<br><i>DoD:</i> <code>mise //server:checklist</code> passes; <code>mise //server:format-fix</code> leaves <code>git status --porcelain</code> empty; CI green incl. mobile Dart client checks.</li>
+<li><b>AC-16</b> <code>docs/fork/README.md</code> SHALL list the feature and describe the deployment (mount + variables).<br><i>DoD:</i> <code>grep -c IMMICH_THUMBNAIL_CACHE_LOCATION docs/fork/README.md</code> ≥ 1.</li>
+</ol>
+
+<h2>Boundaries</h2>
+<h3>ALWAYS</h3>
+<ul>
+<li>Keep the Storage Box <code>thumbs/</code> as the only primary location; the cache is a rebuildable copy. (D-1)</li>
+<li>Route every copy through the one guarded copy function. (D-13)</li>
+<li>Fall back to the Storage Box on any cache error; never return a cache error to a client. (D-8)</li>
+<li>Keep the wiring tests (<code>viewThumbnail</code>, <code>syncFiles</code>, nightly jobs) green when rebasing onto a new upstream release. (D-14)</li>
+</ul>
+<h3>ASK FIRST</h3>
+<ul>
+<li>Any change under <code>server/src/schema</code> or a new migration (fork rule).</li>
+<li>Changing an existing endpoint, field or enum value, or the upsert behaviour of <code>syncFiles()</code>. (D-10)</li>
+<li>A code path that rewrites thumbnail files without going through <code>syncFiles()</code> is found. (F-17)</li>
+<li>Caching any file type other than <code>thumbnail</code>. (D-9 b)</li>
+</ul>
+<h3>NEVER</h3>
+<ul>
+<li>Delete files outside the cache root, or files in it that match neither the cache name pattern nor <code>*.tmp-*</code>. (D-11)</li>
+<li>Read the cache outside <code>viewThumbnail()</code> or before its access check; add a route or static serving for the cache folder. (D-12)</li>
+<li>Let a cache problem stop the server from starting. (D-8)</li>
+<li>Write a thumbnail only to the SSD, or change paths stored in <code>asset_file</code>. (D-1)</li>
+<li>Add UI, new strings or an admin queue for this feature. (D-6)</li>
+</ul>
+
+<h2>Out of Scope</h2>
+<ul>
+<li>Moving thumbnails off the Storage Box or changing DB paths. (D-1)</li>
+<li>Reverse-proxy or kernel-level caching. (D-2)</li>
+<li>Caching previews, fullsize images or person face crops. (D-9 b)</li>
+<li>Eviction or size caps beyond the free-space guard. (D-4)</li>
+<li>An admin Job Queues card, manual trigger, nightly-task toggle, UI or i18n. (D-6)</li>
+<li>Client (web/mobile) changes. (D-9 c)</li>
+</ul>
+</main>
+</body>
+</html>
