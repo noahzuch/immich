@@ -148,7 +148,7 @@ describe(ThumbnailCacheCore.name, () => {
       expect(storage.copyFile).toHaveBeenCalledTimes(THUMBNAIL_CACHE_MAX_CONCURRENT_FILLS);
 
       resolvers[0]();
-      await vitest.waitFor(() => expect(logger.debug).toBeDefined());
+      await vitest.waitFor(() => expect(storage.rename).toHaveBeenCalledTimes(1));
       await new Promise((resolve) => setImmediate(resolve));
       await sut.resolve(makeFile({ assetId: ids.at(-1) }));
       await vitest.waitFor(() =>
@@ -239,6 +239,10 @@ describe(ThumbnailCacheCore.name, () => {
       );
       expect(assetJob.getThumbnailCacheFile).toHaveBeenCalledWith(assetId, false);
       expect(storage.copyFile).toHaveBeenCalledWith(row.path, expect.stringContaining(`_thumbnail_${updateId}.webp`));
+
+      const [unlinkOrder] = storage.unlink.mock.invocationCallOrder;
+      expect(unlinkOrder).toBeLessThan(assetJob.getThumbnailCacheFile.mock.invocationCallOrder[0]);
+      expect(unlinkOrder).toBeLessThan(storage.copyFile.mock.invocationCallOrder[0]);
     });
 
     it('should leave no copy when the copy fails', async () => {

@@ -828,11 +828,11 @@ describe(AssetMediaService.name, () => {
 
     describe('thumbnail cache', () => {
       const updateId = '0190a5d2-1d4f-7c3a-9b1e-2f3a4b5c6d7e';
-      const setup = (fileUpdateId: string | null = updateId) => {
+      const setup = (fileUpdateId: string | null = updateId, fileIsEdited = false) => {
         const asset = AssetFactory.from().file({ type: AssetFileType.Thumbnail }).build();
         const path = `/data/thumbs/u/ab/cd/${asset.id}_thumbnail.webp`;
         mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([asset.id]));
-        mocks.asset.getForThumbnail.mockResolvedValue({ ...asset, path, fileIsEdited: false, fileUpdateId });
+        mocks.asset.getForThumbnail.mockResolvedValue({ ...asset, path, fileIsEdited, fileUpdateId });
         return { asset, path };
       };
 
@@ -844,7 +844,7 @@ describe(AssetMediaService.name, () => {
       });
 
       it('should serve the cached file on a hit', async () => {
-        const { asset, path } = setup();
+        const { asset } = setup();
         ThumbnailCacheCore.enable('/cache', 0);
         mocks.storage.checkFileExists.mockResolvedValue(true);
         const result = await sut.viewThumbnail(authStub.admin, asset.id, { size: AssetMediaSize.THUMBNAIL });
@@ -853,7 +853,19 @@ describe(AssetMediaService.name, () => {
           fileName: `IMG_${asset.id}_thumbnail.webp`,
           contentType: 'image/webp',
         });
-        expect(path).not.toContain('/cache');
+        expect(mocks.storage.checkFileExists).toHaveBeenCalledWith(
+          `/cache/${asset.id.slice(0, 2)}/${asset.id.slice(2, 4)}/${asset.id}_thumbnail_${updateId}.webp`,
+        );
+      });
+
+      it('should serve an edited thumbnail from the edited cache file on a hit', async () => {
+        const { asset } = setup(updateId, true);
+        ThumbnailCacheCore.enable('/cache', 0);
+        mocks.storage.checkFileExists.mockResolvedValue(true);
+        const result = await sut.viewThumbnail(authStub.admin, asset.id, { size: AssetMediaSize.THUMBNAIL });
+        expect(result).toMatchObject({
+          path: `/cache/${asset.id.slice(0, 2)}/${asset.id.slice(2, 4)}/${asset.id}_thumbnail_edited_${updateId}.webp`,
+        });
       });
 
       it('should serve the stored path on a miss', async () => {
