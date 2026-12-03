@@ -114,6 +114,7 @@ export interface EnvData {
   storage: {
     ignoreMountCheckErrors: boolean;
     mediaLocation?: string;
+    thumbnailCache: { location?: string; minFreeBytes: number };
   };
 
   workers: ImmichWorker[];
@@ -394,6 +395,10 @@ const getEnv = (): EnvData => {
     storage: {
       ignoreMountCheckErrors: !!dto.IMMICH_IGNORE_MOUNT_CHECK_ERRORS,
       mediaLocation: dto.IMMICH_MEDIA_LOCATION,
+      thumbnailCache: {
+        location: dto.IMMICH_THUMBNAIL_CACHE_LOCATION,
+        minFreeBytes: (dto.IMMICH_THUMBNAIL_CACHE_MIN_FREE ?? 5) * 1024 ** 3,
+      },
     },
 
     telemetry: {

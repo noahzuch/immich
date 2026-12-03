@@ -25,6 +25,7 @@ describe(StorageService.name, () => {
           storage: {
             ignoreMountCheckErrors: false,
             mediaLocation: '/data',
+            thumbnailCache: { minFreeBytes: 5 * 1024 ** 3 },
           },
         }),
       );
@@ -90,6 +91,7 @@ describe(StorageService.name, () => {
           storage: {
             ignoreMountCheckErrors: false,
             mediaLocation: '/data',
+            thumbnailCache: { minFreeBytes: 5 * 1024 ** 3 },
           },
         }),
       );
@@ -165,7 +167,7 @@ describe(StorageService.name, () => {
       mocks.systemMetadata.get.mockResolvedValue({ mountChecks: { upload: true } });
       mocks.config.getEnv.mockReturnValue(
         mockEnvData({
-          storage: { ignoreMountCheckErrors: true },
+          storage: { ignoreMountCheckErrors: true, thumbnailCache: { minFreeBytes: 5 * 1024 ** 3 } },
         }),
       );
       mocks.asset.getFileSamples.mockResolvedValue([]);

@@ -86,6 +86,7 @@ export const envData: EnvData = {
 
   storage: {
     ignoreMountCheckErrors: false,
+    thumbnailCache: { minFreeBytes: 5 * 1024 ** 3 },
   },
 
   telemetry: {
