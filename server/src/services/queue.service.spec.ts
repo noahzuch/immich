@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { ThumbnailCacheCore } from 'src/cores/thumbnail-cache.core.js';
 import { SystemConfig, defaults } from 'src/dtos/config.dto.js';
 import { ImmichWorker, JobName, QueueCommand, QueueName } from 'src/enum.js';
 import { QueueService } from 'src/services/queue.service.js';
@@ -48,6 +49,32 @@ describe(QueueService.name, () => {
         { name: JobName.UserSyncUsage },
         { name: JobName.AssetGenerateThumbnailsQueueAll, data: { force: false } },
         { name: JobName.FacialRecognitionQueueAll, data: { force: false, nightly: true } },
+      ]);
+    });
+
+    it('should queue the thumbnail cache sync when the cache is enabled', async () => {
+      ThumbnailCacheCore.enable('/cache', 0);
+
+      try {
+        await sut.handleNightlyJobs();
+      } finally {
+        ThumbnailCacheCore.reset();
+      }
+
+      expect(mocks.job.queueAll).toHaveBeenCalledWith([
+        { name: JobName.AssetDeleteCheck },
+        { name: JobName.UserDeleteCheck },
+        { name: JobName.PersonCleanup },
+        { name: JobName.MemoryCleanup },
+        { name: JobName.SessionCleanup },
+        { name: JobName.AuthChallengeCleanup },
+        { name: JobName.HlsSessionCleanup },
+        { name: JobName.AuditTableCleanup },
+        { name: JobName.MemoryGenerate },
+        { name: JobName.UserSyncUsage },
+        { name: JobName.AssetGenerateThumbnailsQueueAll, data: { force: false } },
+        { name: JobName.FacialRecognitionQueueAll, data: { force: false, nightly: true } },
+        { name: JobName.ThumbnailCacheSync },
       ]);
     });
   });

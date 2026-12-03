@@ -958,6 +958,8 @@ export enum JobName {
 
   TagCleanup = 'TagCleanup',
 
+  ThumbnailCacheSync = 'ThumbnailCacheSync',
+
   VersionCheck = 'VersionCheck',
 
   // OCR
@@ -1032,6 +1034,7 @@ export enum DatabaseLock {
   IntegrityCheck = 67,
   VersionCheck = 800,
   HlsSessionCleanup = 850,
+  ThumbnailCacheSync = 860,
   FacialRecognition = 900,
   DuplicateDetection = 1000,
 }
