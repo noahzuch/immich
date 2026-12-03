@@ -1,5 +1,6 @@
 import { ShallowDehydrateObject } from 'kysely';
 import { OutputInfo } from 'sharp';
+import { ThumbnailCacheCore } from 'src/cores/thumbnail-cache.core.js';
 import { Exif } from 'src/database.js';
 import { SystemConfig } from 'src/dtos/config.dto.js';
 import { AssetEditAction } from 'src/dtos/editing.dto.js';
@@ -41,6 +42,7 @@ describe(MediaService.name, () => {
   let mocks: ServiceMocks;
 
   beforeEach(() => {
+    ThumbnailCacheCore.reset();
     ({ sut, mocks } = newTestService(MediaService));
   });
 
@@ -4458,6 +4460,102 @@ describe(MediaService.name, () => {
       ]);
       expect(mocks.asset.deleteFiles).not.toHaveBeenCalled();
       expect(mocks.job.queue).not.toHaveBeenCalled();
+    });
+
+    describe('thumbnail cache', () => {
+      const file = (type: AssetFileType, path: string, isEdited = false) => ({
+        assetId: 'asset-id',
+        type,
+        path,
+        isEdited,
+        isProgressive: false,
+        isTransparent: false,
+      });
+      const existing = (type: AssetFileType, path: string, isEdited = false) => ({
+        ...file(type, path, isEdited),
+        id: `file-${type}`,
+      });
+
+      it('should replace the cached thumbnail when the row is unchanged', async () => {
+        ThumbnailCacheCore.enable('/cache', 0);
+        mocks.storage.readdir.mockResolvedValue([]);
+        const thumb = file(AssetFileType.Thumbnail, '/same/thumbnail.jpg');
+
+        await sut['syncFiles']([existing(AssetFileType.Thumbnail, '/same/thumbnail.jpg')], [thumb]);
+
+        expect(mocks.asset.upsertFiles).not.toHaveBeenCalled();
+        expect(mocks.storage.readdir).toHaveBeenCalledWith('/cache/as/se');
+        expect(mocks.assetJob.getThumbnailCacheFile).toHaveBeenCalledWith('asset-id', false);
+      });
+
+      it('should replace the cache after upserting a changed row', async () => {
+        ThumbnailCacheCore.enable('/cache', 0);
+        mocks.storage.readdir.mockResolvedValue([]);
+
+        await sut['syncFiles']([], [file(AssetFileType.Thumbnail, '/new/thumbnail.jpg')]);
+
+        expect(mocks.asset.upsertFiles).toHaveBeenCalled();
+        expect(mocks.assetJob.getThumbnailCacheFile).toHaveBeenCalled();
+        expect(mocks.asset.upsertFiles.mock.invocationCallOrder[0]).toBeLessThan(
+          mocks.assetJob.getThumbnailCacheFile.mock.invocationCallOrder[0],
+        );
+      });
+
+      it('should replace the cached edited thumbnail', async () => {
+        ThumbnailCacheCore.enable('/cache', 0);
+        mocks.storage.readdir.mockResolvedValue([]);
+
+        await sut['syncFiles']([], [file(AssetFileType.Thumbnail, '/new/edited.jpg', true)]);
+
+        expect(mocks.assetJob.getThumbnailCacheFile).toHaveBeenCalledWith('asset-id', true);
+      });
+
+      it('should not touch the cache for preview and fullsize files', async () => {
+        ThumbnailCacheCore.enable('/cache', 0);
+        mocks.storage.readdir.mockResolvedValue([]);
+
+        await sut['syncFiles'](
+          [],
+          [file(AssetFileType.Preview, '/new/preview.jpg'), file(AssetFileType.FullSize, '/new/fullsize.jpg')],
+        );
+
+        expect(mocks.storage.readdir).not.toHaveBeenCalled();
+        expect(mocks.assetJob.getThumbnailCacheFile).not.toHaveBeenCalled();
+      });
+
+      it('should not touch the cache when it is disabled', async () => {
+        await sut['syncFiles']([], [file(AssetFileType.Thumbnail, '/new/thumbnail.jpg')]);
+
+        expect(mocks.storage.readdir).not.toHaveBeenCalled();
+        expect(mocks.assetJob.getThumbnailCacheFile).not.toHaveBeenCalled();
+      });
+
+      it('should still succeed the edit thumbnail job when replacing the cache fails', async () => {
+        ThumbnailCacheCore.enable('/cache', 0);
+        mocks.storage.readdir.mockResolvedValue([]);
+        mocks.assetJob.getThumbnailCacheFile.mockRejectedValue(new Error('db down'));
+        const asset = AssetFactory.from()
+          .exif()
+          .edit({ action: AssetEditAction.Crop })
+          .files([
+            { type: AssetFileType.FullSize, isEdited: true },
+            { type: AssetFileType.Preview, isEdited: true },
+            { type: AssetFileType.Thumbnail, isEdited: true },
+          ])
+          .build();
+        mocks.assetJob.getForGenerateThumbnailJob.mockResolvedValue(getForGenerateThumbnail(asset));
+        mocks.media.generateThumbhash.mockResolvedValue(Buffer.from('a thumbhash', 'utf8'));
+        mocks.media.decodeImage.mockResolvedValue({
+          data: rawBuffer,
+          info: { width: 100, height: 100, channels: 3 } as OutputInfo,
+        });
+        mocks.media.getImageMetadata.mockResolvedValue({ width: 100, height: 100, isTransparent: false });
+        mocks.person.getFaces.mockResolvedValue([]);
+        mocks.ocr.getByAssetId.mockResolvedValue([]);
+
+        await expect(sut.handleAssetEditThumbnailGeneration({ id: asset.id })).resolves.toBe(JobStatus.Success);
+        expect(mocks.assetJob.getThumbnailCacheFile).toHaveBeenCalledWith(asset.id, true);
+      });
     });
   });
 });
