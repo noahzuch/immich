@@ -273,16 +273,14 @@ describe(ThumbnailCacheService.name, () => {
         `${assetB}_thumbnail_${oldUpdateId}.webp`,
         'notes.txt',
       ]);
-      mocks.assetJob.getThumbnailCacheFile.mockImplementation((assetId, isEdited) =>
-        Promise.resolve(isEdited ? undefined : { updateId: currentUpdateId, path: row(assetId).path }),
-      );
+      mocks.assetJob.getThumbnailCacheFiles.mockResolvedValue([row(assetA)]);
     });
 
     it('should do nothing while the cache is disabled', async () => {
       await sut.onJobSuccess({ job: job(JobName.AssetGenerateThumbnails), response: JobStatus.Success });
 
       expect(mocks.storage.readdir).not.toHaveBeenCalled();
-      expect(mocks.assetJob.getThumbnailCacheFile).not.toHaveBeenCalled();
+      expect(mocks.assetJob.getThumbnailCacheFiles).not.toHaveBeenCalled();
     });
 
     it.each([JobName.AssetGenerateThumbnails, JobName.AssetEditThumbnailGeneration] as const)(
@@ -298,8 +296,7 @@ describe(ThumbnailCacheService.name, () => {
         expect(mocks.storage.unlink).toHaveBeenCalledWith(
           `/cache/ab/cd/${assetA}_thumbnail_edited_${oldUpdateId}.webp`,
         );
-        expect(mocks.assetJob.getThumbnailCacheFile).toHaveBeenCalledWith(assetA, false);
-        expect(mocks.assetJob.getThumbnailCacheFile).toHaveBeenCalledWith(assetA, true);
+        expect(mocks.assetJob.getThumbnailCacheFiles).toHaveBeenCalledWith(assetA);
         expect(mocks.storage.rename).toHaveBeenCalledTimes(1);
         expect(mocks.storage.rename).toHaveBeenCalledWith(
           expect.any(String),
@@ -307,10 +304,29 @@ describe(ThumbnailCacheService.name, () => {
         );
 
         const lastUnlink = Math.max(...mocks.storage.unlink.mock.invocationCallOrder);
-        expect(lastUnlink).toBeLessThan(mocks.assetJob.getThumbnailCacheFile.mock.invocationCallOrder[0]);
+        expect(lastUnlink).toBeLessThan(mocks.assetJob.getThumbnailCacheFiles.mock.invocationCallOrder[0]);
         expect(lastUnlink).toBeLessThan(mocks.storage.copyFile.mock.invocationCallOrder[0]);
       },
     );
+
+    it('should copy every current thumbnail row of the asset', async () => {
+      await enable();
+      const edited = {
+        ...row(assetA),
+        isEdited: true,
+        path: `/data/thumbs/user/ab/cd/${assetA}_thumbnail_edited.webp`,
+      };
+      mocks.assetJob.getThumbnailCacheFiles.mockResolvedValue([row(assetA), edited]);
+
+      await sut.onJobSuccess({ job: job(JobName.AssetGenerateThumbnails), response: JobStatus.Success });
+
+      expect(mocks.storage.rename).toHaveBeenCalledTimes(2);
+      expect(mocks.storage.rename).toHaveBeenCalledWith(
+        expect.any(String),
+        getThumbnailCachePath('/cache', row(assetA)),
+      );
+      expect(mocks.storage.rename).toHaveBeenCalledWith(expect.any(String), getThumbnailCachePath('/cache', edited));
+    });
 
     it('should leave no copy when copying the new thumbnail fails', async () => {
       await enable();
@@ -326,7 +342,7 @@ describe(ThumbnailCacheService.name, () => {
 
     it('should not throw when the lookup fails', async () => {
       await enable();
-      mocks.assetJob.getThumbnailCacheFile.mockRejectedValue(new Error('db down'));
+      mocks.assetJob.getThumbnailCacheFiles.mockRejectedValue(new Error('db down'));
 
       await expect(
         sut.onJobSuccess({ job: job(JobName.AssetGenerateThumbnails), response: JobStatus.Success }),
@@ -341,7 +357,7 @@ describe(ThumbnailCacheService.name, () => {
       await sut.onJobSuccess({ job: job(JobName.AssetGenerateThumbnails), response: JobStatus.Failed });
 
       expect(mocks.storage.readdir).not.toHaveBeenCalled();
-      expect(mocks.assetJob.getThumbnailCacheFile).not.toHaveBeenCalled();
+      expect(mocks.assetJob.getThumbnailCacheFiles).not.toHaveBeenCalled();
     });
   });
 

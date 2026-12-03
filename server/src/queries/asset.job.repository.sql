@@ -475,8 +475,10 @@ from
 where
   "asset_file"."type" = 'thumbnail'
 
--- AssetJobRepository.getThumbnailCacheFile
+-- AssetJobRepository.getThumbnailCacheFiles
 select
+  "asset_file"."assetId",
+  "asset_file"."isEdited",
   "asset_file"."updateId",
   "asset_file"."path"
 from
@@ -484,7 +486,6 @@ from
 where
   "asset_file"."assetId" = $1
   and "asset_file"."type" = 'thumbnail'
-  and "asset_file"."isEdited" = $2
 
 -- AssetJobRepository.streamForSearchDuplicates
 select

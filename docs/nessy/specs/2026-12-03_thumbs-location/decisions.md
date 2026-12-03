@@ -368,6 +368,14 @@ behaviour change). Upstream server events are named as requests/results between 
 cache state instead of the message's purpose (the API asking the microservices worker to cache a thumbnail).
 Handler renamed to `onThumbnailCacheRequest`. (Source: user, 2026-12-03)
 
+D-21: [accepted] **Refresh loads all thumbnail rows of the asset in one query** (refines D-19).
+`AssetJobRepository.getThumbnailCacheFiles(assetId)` replaces `getThumbnailCacheFile(assetId, isEdited)`; the refresh
+copies every returned row instead of looking up the edited and unedited variant separately.
+- Rationale: the refresh is triggered per asset (`JobSuccess` carries only the asset id), while the cache request and
+  the sync job already work per file row. Loading the asset's rows does not hard-code which variants exist (a future
+  upstream thumbnail variant is picked up without code change), uses one consistent snapshot instead of two lookups,
+  and saves a query. (Source: user, 2026-12-04)
+
 ## Open Questions / Assumptions
 
 Q-1: [assumption] Actual size split thumbnail vs. preview vs. fullsize on the user's server.

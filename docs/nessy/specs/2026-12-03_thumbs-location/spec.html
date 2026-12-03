@@ -73,7 +73,7 @@ through repositories, jobs and events, as everywhere upstream. No core, no modul
 <tr><td><code>event.repository.ts</code>, <code>websocket.repository.ts</code></td><td>declare the server event <code>ThumbnailCacheRequest</code> (HLS pattern)</td></tr>
 <tr><td><code>queue.service.ts</code></td><td><code>handleNightlyJobs()</code> adds the sync job when the location is configured</td></tr>
 <tr><td><code>asset.repository.ts</code></td><td><code>getForThumbnail()</code> also selects <code>asset_file.isEdited</code> and <code>updateId</code> (no extra query, F-16)</td></tr>
-<tr><td><code>asset-job.repository.ts</code></td><td>streamed query over thumbnail rows (sync job), lookup of one thumbnail row (refresh)</td></tr>
+<tr><td><code>asset-job.repository.ts</code></td><td>streamed query over thumbnail rows (sync job), all thumbnail rows of one asset (refresh)</td></tr>
 <tr><td><code>enum.ts</code>, <code>types.ts</code></td><td><code>JobName.ThumbnailCacheSync</code>, <code>DatabaseLock.ThumbnailCacheSync</code> (additive; OpenAPI and SDK regenerated)</td></tr>
 <tr><td><code>env.dto.ts</code>, <code>config.repository.ts</code></td><td><code>IMMICH_THUMBNAIL_CACHE_LOCATION</code>, <code>IMMICH_THUMBNAIL_CACHE_MIN_FREE</code> (default 5 GB)</td></tr>
 <tr><td><code>docs/fork/README.md</code></td><td>feature list entry + deployment note (D-9 g)</td></tr>
@@ -87,8 +87,8 @@ fullsize and face crops are not cached. Web, mobile and shared links benefit thr
 no client changes. (D-9 b, c)</li>
 <li><b>Refresh after regeneration:</b> <code>ThumbnailCacheService</code> listens to
 <code>JobSuccess</code>. After a successful <code>AssetGenerateThumbnails</code> or
-<code>AssetEditThumbnailGeneration</code> it deletes the asset's cached copies, looks up the current thumbnail
-rows and copies them. Deleting first is needed because a thumbnail regenerated under an unchanged row keeps its
+<code>AssetEditThumbnailGeneration</code> it deletes the asset's cached copies, loads all current thumbnail rows of the asset
+(<code>getThumbnailCacheFiles</code>) and copies them. Deleting first is needed because a thumbnail regenerated under an unchanged row keeps its
 <code>updateId</code> (F-17); if the copy fails, no copy exists and the next request is a miss. (D-10, D-19)</li>
 <li><b>Copy on miss:</b> on a miss <code>viewThumbnail()</code> answers immediately from the Storage Box and
 sends the server event <code>ThumbnailCacheRequest</code> (fire-and-forget). The service in the microservices

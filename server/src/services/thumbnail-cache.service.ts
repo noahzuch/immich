@@ -184,15 +184,12 @@ export class ThumbnailCacheService extends BaseService {
       }
     }
 
-    for (const isEdited of [false, true]) {
-      try {
-        const row = await this.assetJobRepository.getThumbnailCacheFile(assetId, isEdited);
-        if (row) {
-          await this.copy({ assetId, isEdited, ...row });
-        }
-      } catch (error) {
-        this.warnRateLimited(`Failed to refresh cached thumbnail for ${assetId}: ${error}`);
+    try {
+      for (const row of await this.assetJobRepository.getThumbnailCacheFiles(assetId)) {
+        await this.copy(row);
       }
+    } catch (error) {
+      this.warnRateLimited(`Failed to refresh cached thumbnails for ${assetId}: ${error}`);
     }
   }
 

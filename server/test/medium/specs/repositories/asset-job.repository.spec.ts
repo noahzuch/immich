@@ -186,11 +186,12 @@ describe(AssetJobRepository.name, () => {
     });
   });
 
-  describe('getThumbnailCacheFile', () => {
-    it('should return the requested thumbnail variant', async () => {
+  describe('getThumbnailCacheFiles', () => {
+    it('should return all thumbnail rows of one asset', async () => {
       const { ctx, sut } = setup();
       const { user } = await ctx.newUser();
       const { asset } = await ctx.newAsset({ ownerId: user.id });
+      const { asset: other } = await ctx.newAsset({ ownerId: user.id });
       await ctx.newAssetFile({ assetId: asset.id, type: AssetFileType.Thumbnail, path: 'thumbnail.jpg' });
       await ctx.newAssetFile({
         assetId: asset.id,
@@ -198,20 +199,31 @@ describe(AssetJobRepository.name, () => {
         path: 'thumbnail-edited.jpg',
         isEdited: true,
       });
+      await ctx.newAssetFile({ assetId: asset.id, type: AssetFileType.Preview, path: 'preview.jpg' });
+      await ctx.newAssetFile({ assetId: other.id, type: AssetFileType.Thumbnail, path: 'other.jpg' });
 
-      await expect(sut.getThumbnailCacheFile(asset.id, true)).resolves.toEqual({
-        updateId: expect.any(String),
-        path: 'thumbnail-edited.jpg',
-      });
-      await expect(sut.getThumbnailCacheFile(asset.id, false)).resolves.toEqual({
-        updateId: expect.any(String),
-        path: 'thumbnail.jpg',
-      });
+      const updateIds = await ctx.database
+        .selectFrom('asset_file')
+        .select(['isEdited', 'updateId'])
+        .where('assetId', '=', asset.id)
+        .where('type', '=', AssetFileType.Thumbnail)
+        .execute();
+      const updateIdOf = (isEdited: boolean) => updateIds.find((row) => row.isEdited === isEdited)!.updateId;
+
+      const rows = await sut.getThumbnailCacheFiles(asset.id);
+
+      expect(rows).toHaveLength(2);
+      expect(rows).toEqual(
+        expect.arrayContaining([
+          { assetId: asset.id, isEdited: false, updateId: updateIdOf(false), path: 'thumbnail.jpg' },
+          { assetId: asset.id, isEdited: true, updateId: updateIdOf(true), path: 'thumbnail-edited.jpg' },
+        ]),
+      );
     });
 
-    it('should return undefined for an unknown asset', async () => {
+    it('should return no rows for an unknown asset', async () => {
       const { sut } = setup();
-      await expect(sut.getThumbnailCacheFile('00000000-0000-4000-8000-000000000000', false)).resolves.toBeUndefined();
+      await expect(sut.getThumbnailCacheFiles('00000000-0000-4000-8000-000000000000')).resolves.toEqual([]);
     });
   });
 });
