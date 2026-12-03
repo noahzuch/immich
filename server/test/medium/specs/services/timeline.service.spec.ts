@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { Kysely } from 'kysely';
+import { randomBytes } from 'node:crypto';
 import { AssetOrderBy, AssetVisibility, SharedLinkType } from 'src/enum.js';
 import { AccessRepository } from 'src/repositories/access.repository.js';
 import { AssetRepository } from 'src/repositories/asset.repository.js';
@@ -13,6 +14,8 @@ import { factory } from 'test/small.factory.js';
 import { getKyselyDB } from 'test/utils.js';
 
 let defaultDatabase: Kysely<DB>;
+
+const timeBucket = '1970-02-01';
 
 // eslint-disable-next-line unicorn/no-unnecessary-parameters
 const setup = (db?: Kysely<DB>) => {
@@ -286,4 +289,195 @@ describe(TimelineService.name, () => {
     const response = JSON.parse(rawResponse);
     expect(response).not.toEqual(expect.objectContaining({ city: expect.any(Array), country: expect.any(Array) }));
   });
+
+  // fork(all-photos): albumIds / isNotInAlbum / withSharedAlbums
+  describe('all photos filters', () => {
+    it('should return assets in any of the albumIds (OR) from buckets and bucket', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+      const auth = factory.auth({ user });
+      const [a1, a2, a3] = [
+        await seedAsset(ctx, user.id),
+        await seedAsset(ctx, user.id),
+        await seedAsset(ctx, user.id),
+      ];
+      const { album: albumA } = await ctx.newAlbum({ ownerId: user.id }, [a1]);
+      const { album: albumB } = await ctx.newAlbum({ ownerId: user.id }, [a2]);
+      expect(a3).toBeDefined();
+
+      const albumIds = [albumA.id, albumB.id];
+      await expect(bucketIds(sut, auth, { albumIds })).resolves.toEqual([a1, a2].toSorted());
+      await expect(sut.getTimeBuckets(auth, { albumIds })).resolves.toEqual([{ count: 2, timeBucket }]);
+    });
+
+    it('should narrow shared album assets to the owner scope unless withSharedAlbums is set', async () => {
+      const { sut, ctx } = setup();
+      const { user: me } = await ctx.newUser();
+      const { user: other } = await ctx.newUser();
+      const auth = factory.auth({ user: me });
+      const a1 = await seedAsset(ctx, me.id);
+      const o1 = await seedAsset(ctx, other.id);
+      const { album } = await ctx.newAlbum({ ownerId: other.id }, [a1, o1]);
+      await ctx.newAlbumUser({ albumId: album.id, userId: me.id });
+
+      await expect(bucketIds(sut, auth, { albumIds: [album.id] })).resolves.toEqual([a1]);
+      await expect(
+        bucketIds(sut, auth, { albumIds: [album.id], withSharedAlbums: true, withPartners: true }),
+      ).resolves.toEqual([a1, o1].toSorted());
+    });
+
+    describe('isNotInAlbum', () => {
+      it('should return only assets in no album visible to the user', async () => {
+        const { sut, auth, ids } = await seedNotInAlbum();
+        await expect(bucketIds(sut, auth, { isNotInAlbum: true })).resolves.toEqual(
+          [ids.n3, ids.n4, ids.n5].toSorted(),
+        );
+      });
+
+      it('should return the union with albumIds', async () => {
+        const { sut, auth, mine, ids } = await seedNotInAlbum();
+        await expect(bucketIds(sut, auth, { albumIds: [mine.id], isNotInAlbum: true })).resolves.toEqual(
+          [ids.n1, ids.n3, ids.n4, ids.n5].toSorted(),
+        );
+      });
+    });
+
+    describe('withSharedAlbums', () => {
+      it('should include only visible assets of albums shared with the user', async () => {
+        const { sut, auth, s1 } = await seedShared();
+        await expect(bucketIds(sut, auth, { withSharedAlbums: true, withPartners: true })).resolves.toEqual([s1]);
+      });
+
+      it('should not include shared album assets without withSharedAlbums', async () => {
+        const { sut, auth } = await seedShared();
+        await expect(bucketIds(sut, auth, { withPartners: true })).resolves.toEqual([]);
+      });
+    });
+
+    describe('withAlbumIds', () => {
+      it('should return the visible album ids per asset', async () => {
+        const { sut, auth, m1, m2, a, s } = await seedAlbumIds();
+        const parsed = JSON.parse(await sut.getTimeBucket(auth, { timeBucket, withAlbumIds: true }));
+        expect(parsed.albumIds[parsed.id.indexOf(m1)].toSorted()).toEqual([a.id, s.id].toSorted());
+        expect(parsed.albumIds[parsed.id.indexOf(m2)]).toEqual([]);
+      });
+
+      it('should not return albumIds for shared link auth even if requested', async () => {
+        const { sut, ctx } = setup();
+        const { user } = await ctx.newUser();
+        const m1 = await seedAsset(ctx, user.id);
+        const { album } = await ctx.newAlbum({ ownerId: user.id }, [m1]);
+        const { id: sharedLinkId } = await ctx.get(SharedLinkRepository).create({
+          allowUpload: false,
+          key: randomBytes(16),
+          type: SharedLinkType.Album,
+          userId: user.id,
+          albumId: album.id,
+        });
+        const auth = factory.auth({ user, sharedLink: { id: sharedLinkId, showExif: true } });
+        const parsed = JSON.parse(
+          await sut.getTimeBucket(auth, {
+            timeBucket,
+            albumId: album.id,
+            withAlbumIds: true,
+            withSharedAlbums: true,
+            isNotInAlbum: true,
+          }),
+        );
+        expect(parsed.id).toEqual([m1]);
+        expect(Object.keys(parsed)).not.toContain('albumIds');
+      });
+
+      it('should not return albumIds unless requested', async () => {
+        const { sut, auth } = await seedAlbumIds();
+        const parsed = JSON.parse(await sut.getTimeBucket(auth, { timeBucket }));
+        expect(Object.keys(parsed)).not.toContain('albumIds');
+      });
+    });
+  });
 });
+
+// fork(all-photos): helpers for the 'all photos filters' tests
+const seedAsset = async (
+  ctx: ReturnType<typeof setup>['ctx'],
+  ownerId: string,
+  visibility: AssetVisibility = AssetVisibility.Timeline,
+) => {
+  const { asset } = await ctx.newAsset({ ownerId, localDateTime: new Date('1970-02-10'), visibility });
+  await ctx.newExif({ assetId: asset.id, make: 'Canon' });
+  return asset.id;
+};
+
+const seedAlbumIds = async () => {
+  const { sut, ctx } = setup();
+  const { user: me } = await ctx.newUser();
+  const { user: other } = await ctx.newUser();
+  const auth = factory.auth({ user: me });
+  const m1 = await seedAsset(ctx, me.id);
+  const m2 = await seedAsset(ctx, me.id);
+  const { album: a } = await ctx.newAlbum({ ownerId: me.id }, [m1]);
+  const { album: s } = await ctx.newAlbum({ ownerId: other.id }, [m1]);
+  await ctx.newAlbumUser({ albumId: s.id, userId: me.id });
+  await ctx.newAlbum({ ownerId: other.id }, [m1]);
+  await ctx.newAlbum({ ownerId: me.id, deletedAt: new Date() }, [m1]);
+  return { sut, auth, m1, m2, a, s };
+};
+
+const seedNotInAlbum = async () => {
+  const { sut, ctx } = setup();
+  const { user: me } = await ctx.newUser();
+  const { user: other } = await ctx.newUser();
+  const auth = factory.auth({ user: me });
+  const [n1, n2, n3, n4, n5] = [
+    await seedAsset(ctx, me.id),
+    await seedAsset(ctx, me.id),
+    await seedAsset(ctx, me.id),
+    await seedAsset(ctx, me.id),
+    await seedAsset(ctx, me.id),
+  ];
+  const { album: mine } = await ctx.newAlbum({ ownerId: me.id }, [n1]);
+  const { album: shared } = await ctx.newAlbum({ ownerId: other.id }, [n2]);
+  await ctx.newAlbumUser({ albumId: shared.id, userId: me.id });
+  await ctx.newAlbum({ ownerId: me.id, deletedAt: new Date() }, [n3]);
+  const { album: foreign } = await ctx.newAlbum({ ownerId: other.id });
+  await ctx.newAlbumAsset({ albumId: foreign.id, assetId: n4 });
+  return { sut, auth, mine, ids: { n1, n2, n3, n4, n5 } };
+};
+
+const seedShared = async () => {
+  const { sut, ctx } = setup();
+  const { user: me } = await ctx.newUser();
+  const { user: other } = await ctx.newUser();
+  const auth = factory.auth({ user: me });
+  const s1 = await seedAsset(ctx, other.id);
+  const s2 = await seedAsset(ctx, other.id);
+  const s3 = await seedAsset(ctx, other.id);
+  const s4 = await seedAsset(ctx, other.id);
+  const s5 = await seedAsset(ctx, other.id, AssetVisibility.Archive);
+  const s6 = await seedAsset(ctx, other.id, AssetVisibility.Hidden);
+  const s7 = await seedAsset(ctx, other.id, AssetVisibility.Locked);
+
+  const { album: shared } = await ctx.newAlbum({ ownerId: other.id }, [s1, s5, s6, s7]);
+  await ctx.newAlbumUser({ albumId: shared.id, userId: me.id });
+  await ctx.newAlbum({ ownerId: other.id }, [s2]);
+  const { album: deleted } = await ctx.newAlbum({ ownerId: other.id, deletedAt: new Date() }, [s3]);
+  await ctx.newAlbumUser({ albumId: deleted.id, userId: me.id });
+  const { album: linked } = await ctx.newAlbum({ ownerId: other.id }, [s4]);
+  await ctx.get(SharedLinkRepository).create({
+    allowUpload: false,
+    key: randomBytes(16),
+    type: SharedLinkType.Album,
+    userId: other.id,
+    albumId: linked.id,
+  });
+  return { sut, auth, s1 };
+};
+
+const bucketIds = async (
+  sut: ReturnType<typeof setup>['sut'],
+  auth: ReturnType<typeof factory.auth>,
+  dto: Parameters<TimelineService['getTimeBucket']>[1] extends infer T ? Omit<NonNullable<T>, 'timeBucket'> : never,
+) => {
+  const raw = await sut.getTimeBucket(auth, { timeBucket, ...dto });
+  return (JSON.parse(raw).id as string[]).toSorted();
+};

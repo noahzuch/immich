@@ -377,6 +377,74 @@ group by
 order by
   "timeBucket" desc
 
+-- AssetRepository.getTimeBuckets (all photos)
+with
+  "asset" as (
+    select
+      date_trunc('MONTH', "localDateTime" AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' as "timeBucket"
+    from
+      "asset"
+    where
+      "asset"."deletedAt" is null
+      and "asset"."visibility" in ('archive', 'timeline')
+      and (
+        exists (
+          select
+          from
+            "album_asset"
+          where
+            "album_asset"."assetId" = "asset"."id"
+            and "album_asset"."albumId" = any ($1::uuid[])
+        )
+        or not "asset"."id" in (
+          select
+            "album_asset"."assetId"
+          from
+            "album_asset"
+          where
+            "album_asset"."albumId" in (
+              select
+                "album"."id"
+              from
+                "album"
+                inner join "album_user" on "album_user"."albumId" = "album"."id"
+                and "album_user"."userId" = $2
+              where
+                "album"."deletedAt" is null
+            )
+        )
+      )
+      and (
+        "asset"."ownerId" = any ($3::uuid[])
+        or "asset"."id" in (
+          select
+            "album_asset"."assetId"
+          from
+            "album_asset"
+          where
+            "album_asset"."albumId" in (
+              select
+                "album"."id"
+              from
+                "album"
+                inner join "album_user" on "album_user"."albumId" = "album"."id"
+                and "album_user"."userId" = $4
+              where
+                "album"."deletedAt" is null
+            )
+        )
+      )
+  )
+select
+  ("timeBucket" AT TIME ZONE 'UTC')::date::text as "timeBucket",
+  count(*) as "count"
+from
+  "asset"
+group by
+  "timeBucket"
+order by
+  "timeBucket" desc
+
 -- AssetRepository.getTimeBucket
 with
   "cte" as (
@@ -468,6 +536,173 @@ with
       coalesce(array_agg("city"), '{}') as "city",
       coalesce(array_agg("country"), '{}') as "country",
       coalesce(json_agg("stack"), '[]') as "stack"
+    from
+      "cte"
+  )
+select
+  to_json(agg)::text as "assets"
+from
+  "agg"
+
+-- AssetRepository.getTimeBucket (all photos)
+with
+  "cte" as (
+    select
+      "asset"."duration",
+      "asset"."id",
+      "asset"."visibility",
+      asset."isFavorite"
+      and asset."ownerId" = $1 as "isFavorite",
+      asset.type = 'IMAGE' as "isImage",
+      asset."deletedAt" is not null as "isTrashed",
+      "asset"."livePhotoVideoId",
+      extract(
+        epoch
+        from
+          (
+            asset."localDateTime" AT TIME ZONE 'UTC' - asset."fileCreatedAt" at time zone 'UTC'
+          )
+      )::real / 3600 as "localOffsetHours",
+      "asset"."ownerId",
+      "asset"."status",
+      asset."fileCreatedAt" at time zone 'utc' as "fileCreatedAt",
+      asset."createdAt" at time zone 'utc' as "createdAt",
+      encode("asset"."thumbhash", 'base64') as "thumbhash",
+      "asset_exif"."projectionType",
+      coalesce(
+        case
+          when asset."height" = 0
+          or asset."width" = 0 then 1
+          else round(
+            asset."width"::numeric / asset."height"::numeric,
+            3
+          )
+        end,
+        1
+      ) as "ratio",
+      "asset_exif"."city",
+      "asset_exif"."country",
+      array(
+        (
+          select
+            "album_asset"."albumId"
+          from
+            "album_asset"
+          where
+            "album_asset"."assetId" = "asset"."id"
+            and "album_asset"."albumId" in (
+              select
+                "album"."id"
+              from
+                "album"
+                inner join "album_user" on "album_user"."albumId" = "album"."id"
+                and "album_user"."userId" = $2
+              where
+                "album"."deletedAt" is null
+            )
+        )
+      ) as "albumIds",
+      "stack"
+    from
+      "asset"
+      inner join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
+      left join lateral (
+        select
+          array[stacked."stackId"::text, count('stacked')::text] as "stack"
+        from
+          "asset" as "stacked"
+        where
+          "stacked"."stackId" = "asset"."stackId"
+          and "stacked"."deletedAt" is null
+          and "stacked"."visibility" = $3
+        group by
+          "stacked"."stackId"
+      ) as "stacked_assets" on true
+    where
+      "asset"."deletedAt" is null
+      and "asset"."visibility" in ('archive', 'timeline')
+      and date_trunc('MONTH', "localDateTime" AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' = $4
+      and (
+        exists (
+          select
+          from
+            "album_asset"
+          where
+            "album_asset"."assetId" = "asset"."id"
+            and "album_asset"."albumId" = any ($5::uuid[])
+        )
+        or not "asset"."id" in (
+          select
+            "album_asset"."assetId"
+          from
+            "album_asset"
+          where
+            "album_asset"."albumId" in (
+              select
+                "album"."id"
+              from
+                "album"
+                inner join "album_user" on "album_user"."albumId" = "album"."id"
+                and "album_user"."userId" = $6
+              where
+                "album"."deletedAt" is null
+            )
+        )
+      )
+      and (
+        "asset"."ownerId" = any ($7::uuid[])
+        or "asset"."id" in (
+          select
+            "album_asset"."assetId"
+          from
+            "album_asset"
+          where
+            "album_asset"."albumId" in (
+              select
+                "album"."id"
+              from
+                "album"
+                inner join "album_user" on "album_user"."albumId" = "album"."id"
+                and "album_user"."userId" = $8
+              where
+                "album"."deletedAt" is null
+            )
+        )
+      )
+      and not exists (
+        select
+        from
+          "stack"
+        where
+          "stack"."id" = "asset"."stackId"
+          and "stack"."primaryAssetId" != "asset"."id"
+      )
+    order by
+      (asset."localDateTime" AT TIME ZONE 'UTC')::date desc,
+      "asset"."fileCreatedAt" desc,
+      "asset"."originalFileName" desc
+  ),
+  "agg" as (
+    select
+      coalesce(array_agg("duration"), '{}') as "duration",
+      coalesce(array_agg("id"), '{}') as "id",
+      coalesce(array_agg("visibility"), '{}') as "visibility",
+      coalesce(array_agg("isFavorite"), '{}') as "isFavorite",
+      coalesce(array_agg("isImage"), '{}') as "isImage",
+      coalesce(array_agg("isTrashed"), '{}') as "isTrashed",
+      coalesce(array_agg("livePhotoVideoId"), '{}') as "livePhotoVideoId",
+      coalesce(array_agg("fileCreatedAt"), '{}') as "fileCreatedAt",
+      coalesce(array_agg("localOffsetHours"), '{}') as "localOffsetHours",
+      coalesce(array_agg("createdAt"), '{}') as "createdAt",
+      coalesce(array_agg("ownerId"), '{}') as "ownerId",
+      coalesce(array_agg("projectionType"), '{}') as "projectionType",
+      coalesce(array_agg("ratio"), '{}') as "ratio",
+      coalesce(array_agg("status"), '{}') as "status",
+      coalesce(array_agg("thumbhash"), '{}') as "thumbhash",
+      coalesce(array_agg("city"), '{}') as "city",
+      coalesce(array_agg("country"), '{}') as "country",
+      coalesce(json_agg("stack"), '[]') as "stack",
+      coalesce(json_agg("albumIds"), '[]') as "albumIds"
     from
       "cte"
   )

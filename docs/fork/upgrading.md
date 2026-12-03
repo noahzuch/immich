@@ -96,6 +96,13 @@ mise //web:check
 Stop on failures and fix them in the commit that introduced the problem (fixup + rebase on the
 upgrade branch), not in a new trailing commit.
 
+Feature-specific comparisons:
+
+- **All photos selection bar:** compare `web/src/routes/(user)/photos/[[assetId=id]]/+page.svelte` with `web/src/routes/(user)/all-photos/[[photos=photos]]/[[assetId=id]]/+page.svelte` and port new Photos actions.
+- **Album picker scope:** `web/src/routes/(user)/albums/[albumId=id]/[[photos=photos]]/[[assetId=id]]/+page.svelte` adds `withSharedAlbums: true` to the "Add photos" timeline options (marked `fork(album-picker-shared)`); re-apply on conflicts.
+- **Owner badge pill:** `web/src/lib/components/assets/thumbnail/Thumbnail.svelte` carries a fork edit in the owner-badge block (pill + `mdiAccount` icon, marked `fork(all-photos)`); on conflicts keep upstream's logic and re-apply the pill markup.
+- **All photos album visibility:** compare `visibleAlbumIds` in `server/src/repositories/asset.repository.ts` with `inSharedAlbum` in `server/src/utils/database.ts` (same access rule) and follow upstream changes.
+
 ## 6. CI via draft PR
 
 Pushing a branch triggers no CI, so a draft PR runs the full PR suite.

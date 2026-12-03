@@ -16565,6 +16565,20 @@
             }
           },
           {
+            "name": "albumIds",
+            "required": false,
+            "in": "query",
+            "description": "Filter assets that are in any of these albums (OR). Requires album read access for each ID",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+              }
+            }
+          },
+          {
             "name": "bbox",
             "required": false,
             "in": "query",
@@ -16579,6 +16593,15 @@
             "required": false,
             "in": "query",
             "description": "Filter by favorite status (true for favorites only, false for non-favorites only)",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "isNotInAlbum",
+            "required": false,
+            "in": "query",
+            "description": "Filter assets that are in no album the user owns or that is shared with the user. Combined with albumIds the result is the union",
             "schema": {
               "type": "boolean"
             }
@@ -16679,6 +16702,15 @@
             }
           },
           {
+            "name": "withAlbumIds",
+            "required": false,
+            "in": "query",
+            "description": "Include the IDs of the albums each asset is in (only albums the user owns or that are shared with the user)",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "withCoordinates",
             "required": false,
             "in": "query",
@@ -16692,6 +16724,15 @@
             "required": false,
             "in": "query",
             "description": "Include assets shared by partners",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "withSharedAlbums",
+            "required": false,
+            "in": "query",
+            "description": "Include assets from albums shared with the user",
             "schema": {
               "type": "boolean"
             }
@@ -16764,6 +16805,20 @@
             }
           },
           {
+            "name": "albumIds",
+            "required": false,
+            "in": "query",
+            "description": "Filter assets that are in any of these albums (OR). Requires album read access for each ID",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+              }
+            }
+          },
+          {
             "name": "bbox",
             "required": false,
             "in": "query",
@@ -16778,6 +16833,15 @@
             "required": false,
             "in": "query",
             "description": "Filter by favorite status (true for favorites only, false for non-favorites only)",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "isNotInAlbum",
+            "required": false,
+            "in": "query",
+            "description": "Filter assets that are in no album the user owns or that is shared with the user. Combined with albumIds the result is the union",
             "schema": {
               "type": "boolean"
             }
@@ -16868,6 +16932,15 @@
             }
           },
           {
+            "name": "withAlbumIds",
+            "required": false,
+            "in": "query",
+            "description": "Include the IDs of the albums each asset is in (only albums the user owns or that are shared with the user)",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "withCoordinates",
             "required": false,
             "in": "query",
@@ -16881,6 +16954,15 @@
             "required": false,
             "in": "query",
             "description": "Include assets shared by partners",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "withSharedAlbums",
+            "required": false,
+            "in": "query",
+            "description": "Include assets from albums shared with the user",
             "schema": {
               "type": "boolean"
             }
@@ -33016,6 +33098,16 @@
       },
       "TimeBucketAssetResponseDto": {
         "properties": {
+          "albumIds": {
+            "description": "Array of album IDs per asset (only albums the user can access); present when withAlbumIds is true",
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
           "city": {
             "description": "Array of city names extracted from EXIF GPS data",
             "items": {

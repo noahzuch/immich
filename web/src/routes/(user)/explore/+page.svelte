@@ -1,5 +1,6 @@
 <script lang="ts">
   import OnEvents from '#lib/components/OnEvents.svelte';
+  import AllPhotosExploreSection from '#lib/components/all-photos/AllPhotosExploreSection.svelte';
   import ImageThumbnail from '#lib/components/assets/thumbnail/ImageThumbnail.svelte';
   import PersonIndicator from '#lib/components/faces-page/PersonIndicator.svelte';
   import UserPageLayout from '#lib/components/layouts/UserPageLayout.svelte';
@@ -68,6 +69,7 @@
 <OnEvents {onPersonThumbnailReady} />
 
 <UserPageLayout title={data.meta.title}>
+  <AllPhotosExploreSection assets={data.allPhotos} />
   {#if hasPeople}
     <div class="mt-2 mb-6">
       <div class="flex justify-between">

@@ -216,6 +216,10 @@ export class TimelineMonth {
         timelineAsset.longitude = bucketAssets.longitude?.[i];
       }
 
+      if (bucketAssets.albumIds) {
+        timelineAsset.albumIds = bucketAssets.albumIds[i] ?? [];
+      }
+
       if (this.timelineManager.isExcluded(timelineAsset)) {
         continue;
       }
