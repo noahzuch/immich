@@ -92,6 +92,9 @@ import {
 
 export type TimelineFilter = {
   albumId?: string;
+  albumIds?: string[];
+  isNotInAlbum?: boolean;
+  withAlbumIds?: boolean;
   isFavorite?: boolean;
   isTrashed?: boolean;
   visibility?: AssetVisibility;
@@ -553,8 +556,23 @@ export class MockData {
     );
   }
 
+  private albumIdsOf(assetId: string) {
+    return [...this.albums.keys()].filter((albumId) => this.albumAssets.get(albumId)?.has(assetId));
+  }
+
   timelineAssets(filter: TimelineFilter = {}) {
     const members = filter.albumId === undefined ? undefined : (this.albumAssets.get(filter.albumId) ?? new Set());
+    const hasAlbumFilter = filter.albumIds !== undefined || filter.isNotInAlbum === true;
+    const matchesAlbumFilter = (assetId: string) => {
+      if (!hasAlbumFilter) {
+        return true;
+      }
+      const albumIds = this.albumIdsOf(assetId);
+      return (
+        (filter.albumIds ?? []).some((id) => albumIds.includes(id)) ||
+        (filter.isNotInAlbum === true && albumIds.length === 0)
+      );
+    };
     const isTrashed = filter.isTrashed ?? false;
     const direction = filter.order === AssetOrder.Asc ? 1 : -1;
 
@@ -562,6 +580,7 @@ export class MockData {
       .filter(
         (asset) =>
           (members === undefined || members.has(asset.id)) &&
+          matchesAlbumFilter(asset.id) &&
           (filter.visibility === undefined
             ? !hiddenVisibilities.has(asset.visibility)
             : asset.visibility === filter.visibility) &&
@@ -1401,6 +1420,7 @@ export class MockData {
     const key = monthKey(timeBucket);
     const bucket = this.timelineAssets(filter).filter((asset) => monthKey(asset.fileCreatedAt) === key);
     return {
+      ...(filter.withAlbumIds && { albumIds: bucket.map((asset) => this.albumIdsOf(asset.id)) }),
       id: bucket.map((asset) => asset.id),
       ownerId: bucket.map((asset) => asset.ownerId),
       ratio: bucket.map((asset) => (asset.width && asset.height ? asset.width / asset.height : 1)),

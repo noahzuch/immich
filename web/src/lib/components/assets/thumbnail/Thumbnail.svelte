@@ -12,6 +12,7 @@
   import { AssetMediaSize, AssetVisibility, type UserResponseDto } from '@immich/sdk';
   import { Icon } from '@immich/ui';
   import {
+    mdiAccount,
     mdiArchiveArrowDownOutline,
     mdiCameraBurst,
     mdiCheckCircle,
@@ -327,9 +328,14 @@
 
         {#if !!assetOwner}
           <div class="absolute inset-e-2 bottom-1 z-2 max-w-[50%]">
-            <p class="text-white-shadow max-w-full truncate p-1 text-xs font-medium text-white">
-              {assetOwner.name}
-            </p>
+            <!-- fork(all-photos): owner as pill + icon, same as the All photos overlay (decision D-54) -->
+            <span
+              data-testid="asset-owner"
+              class="text-white-shadow inline-flex max-w-full items-center gap-1 rounded-full bg-black/50 px-2 text-xs/5 font-medium text-white"
+            >
+              <Icon icon={mdiAccount} size="12" class="shrink-0" aria-hidden="true" />
+              <span class="truncate">{assetOwner.name}</span>
+            </span>
           </div>
         {/if}
 
