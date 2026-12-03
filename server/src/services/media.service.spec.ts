@@ -37,6 +37,20 @@ const fullsizeBuffer = Buffer.from('embedded image data');
 const rawBuffer = Buffer.from('raw image data');
 const extractedBuffer = Buffer.from('embedded image file');
 
+const file = (type: AssetFileType, path: string, isEdited = false) => ({
+  assetId: 'asset-id',
+  type,
+  path,
+  isEdited,
+  isProgressive: false,
+  isTransparent: false,
+});
+
+const existing = (type: AssetFileType, path: string, isEdited = false) => ({
+  ...file(type, path, isEdited),
+  id: `file-${type}`,
+});
+
 describe(MediaService.name, () => {
   let sut: MediaService;
   let mocks: ServiceMocks;
@@ -4463,19 +4477,6 @@ describe(MediaService.name, () => {
     });
 
     describe('thumbnail cache', () => {
-      const file = (type: AssetFileType, path: string, isEdited = false) => ({
-        assetId: 'asset-id',
-        type,
-        path,
-        isEdited,
-        isProgressive: false,
-        isTransparent: false,
-      });
-      const existing = (type: AssetFileType, path: string, isEdited = false) => ({
-        ...file(type, path, isEdited),
-        id: `file-${type}`,
-      });
-
       it('should replace the cached thumbnail when the row is unchanged', async () => {
         ThumbnailCacheCore.enable('/cache', 0);
         mocks.storage.readdir.mockResolvedValue([]);

@@ -164,7 +164,8 @@ describe(AssetJobRepository.name, () => {
       });
       await ctx.newAssetFile({ assetId: asset.id, type: AssetFileType.Preview, path: 'preview.jpg' });
 
-      const rows = (await consume(sut.streamThumbnailCacheFiles())).filter((row) => row.assetId === asset.id);
+      const streamed = await consume(sut.streamThumbnailCacheFiles());
+      const rows = streamed.filter((row) => row.assetId === asset.id);
       expect(rows).toHaveLength(2);
       expect(rows).toEqual(
         expect.arrayContaining([
