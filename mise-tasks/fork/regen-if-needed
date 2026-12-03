@@ -19,7 +19,7 @@ die() {
 cd "$(git rev-parse --show-toplevel)"
 
 subject=$(git log -1 --format='%h %s' HEAD)
-if ! git diff-tree --no-commit-id --name-only -r --root HEAD | grep -qE "$TRIGGER_RE"; then
+if ! grep -qE "$TRIGGER_RE" < <(git diff-tree --no-commit-id --name-only -r --root HEAD); then
   log "skip: ${subject} (no API sources or generated files touched)"
   exit 0
 fi
