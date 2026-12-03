@@ -80,7 +80,7 @@ describe('thumbnail cache utils', () => {
       deps.storage.checkFileExists.mockResolvedValue(false);
 
       await expect(getCachedThumbnailPath(deps, '/cache', file)).resolves.toBe(file.path);
-      expect(deps.websocket.serverSend).toHaveBeenCalledWith('ThumbnailCacheMiss', file);
+      expect(deps.websocket.serverSend).toHaveBeenCalledWith('ThumbnailCacheRequest', file);
       expect(deps.logger.debug).toHaveBeenCalledWith(`Thumbnail cache miss ${assetId}`);
     });
   });

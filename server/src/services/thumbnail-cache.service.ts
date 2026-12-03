@@ -26,7 +26,7 @@ const isInside = (path: string, folder: string) =>
 
 // Fork feature: keeps a copy of every grid thumbnail in a local cache folder.
 // All cache writes happen here, in the microservices worker. `viewThumbnail()` only reads the cache and reports
-// misses with the `ThumbnailCacheMiss` server event.
+// misses with the `ThumbnailCacheRequest` server event.
 @Injectable()
 export class ThumbnailCacheService extends BaseService {
   /** validated cache root; undefined while the cache is disabled in this process */
@@ -51,8 +51,8 @@ export class ThumbnailCacheService extends BaseService {
     }
   }
 
-  @OnEvent({ name: 'ThumbnailCacheMiss', server: true, workers: [ImmichWorker.Microservices] })
-  async onThumbnailCacheMiss(file: ArgOf<'ThumbnailCacheMiss'>): Promise<void> {
+  @OnEvent({ name: 'ThumbnailCacheRequest', server: true, workers: [ImmichWorker.Microservices] })
+  async onThumbnailCacheRequest(file: ArgOf<'ThumbnailCacheRequest'>): Promise<void> {
     if (!this.root || !StorageCore.isImmichPath(file.path)) {
       return;
     }

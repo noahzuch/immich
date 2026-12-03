@@ -164,9 +164,9 @@ describe(ThumbnailCacheService.name, () => {
     });
   });
 
-  describe('onThumbnailCacheMiss', () => {
+  describe('onThumbnailCacheRequest', () => {
     it('should ignore misses while the cache is disabled', async () => {
-      await sut.onThumbnailCacheMiss(row(assetA));
+      await sut.onThumbnailCacheRequest(row(assetA));
 
       expect(mocks.storage.copyFile).not.toHaveBeenCalled();
     });
@@ -175,7 +175,7 @@ describe(ThumbnailCacheService.name, () => {
       await enable();
       const a = row(assetA);
 
-      await sut.onThumbnailCacheMiss(a);
+      await sut.onThumbnailCacheRequest(a);
 
       const cachePath = getThumbnailCachePath('/cache', a);
       expect(mocks.storage.mkdirSync).toHaveBeenCalledWith(`/cache/ab/cd`);
@@ -188,7 +188,7 @@ describe(ThumbnailCacheService.name, () => {
     it('should ignore files outside the media location', async () => {
       await enable();
 
-      await sut.onThumbnailCacheMiss({ ...row(assetA), path: '/etc/passwd' });
+      await sut.onThumbnailCacheRequest({ ...row(assetA), path: '/etc/passwd' });
 
       expect(mocks.storage.copyFile).not.toHaveBeenCalled();
     });
@@ -198,8 +198,8 @@ describe(ThumbnailCacheService.name, () => {
       const pending = deferred();
       mocks.storage.copyFile.mockReturnValue(pending.promise);
 
-      const first = sut.onThumbnailCacheMiss(row(assetA));
-      await sut.onThumbnailCacheMiss(row(assetA));
+      const first = sut.onThumbnailCacheRequest(row(assetA));
+      await sut.onThumbnailCacheRequest(row(assetA));
       pending.resolve();
       await first;
 
@@ -215,7 +215,7 @@ describe(ThumbnailCacheService.name, () => {
         (_, i) => `abcd0000-0000-4000-8000-${String(i).padStart(12, '0')}`,
       );
 
-      const running = ids.map((id) => sut.onThumbnailCacheMiss(row(id)));
+      const running = ids.map((id) => sut.onThumbnailCacheRequest(row(id)));
       await vitest.waitFor(() =>
         expect(mocks.storage.copyFile).toHaveBeenCalledTimes(THUMBNAIL_CACHE_MAX_CONCURRENT_FILLS),
       );
@@ -224,7 +224,7 @@ describe(ThumbnailCacheService.name, () => {
 
       expect(mocks.storage.copyFile).toHaveBeenCalledTimes(THUMBNAIL_CACHE_MAX_CONCURRENT_FILLS);
 
-      await sut.onThumbnailCacheMiss(row(ids.at(-1)!));
+      await sut.onThumbnailCacheRequest(row(ids.at(-1)!));
       expect(mocks.storage.copyFile).toHaveBeenCalledTimes(THUMBNAIL_CACHE_MAX_CONCURRENT_FILLS + 1);
     });
 
@@ -232,16 +232,16 @@ describe(ThumbnailCacheService.name, () => {
       await enable(10 * GIB);
       mocks.storage.checkDiskUsage.mockResolvedValue(usage(1 * GIB));
 
-      await sut.onThumbnailCacheMiss(row(assetA));
-      await sut.onThumbnailCacheMiss(row(assetB));
+      await sut.onThumbnailCacheRequest(row(assetA));
+      await sut.onThumbnailCacheRequest(row(assetB));
 
       expect(mocks.storage.copyFile).not.toHaveBeenCalled();
       expect(mocks.logger.warn).toHaveBeenCalledTimes(1);
 
       mocks.storage.checkDiskUsage.mockResolvedValue(usage(50 * GIB));
-      await sut.onThumbnailCacheMiss(row(assetA));
+      await sut.onThumbnailCacheRequest(row(assetA));
       mocks.storage.checkDiskUsage.mockResolvedValue(usage(1 * GIB));
-      await sut.onThumbnailCacheMiss(row(assetB));
+      await sut.onThumbnailCacheRequest(row(assetB));
 
       expect(mocks.storage.copyFile).toHaveBeenCalledTimes(1);
       expect(mocks.logger.warn).toHaveBeenCalledTimes(2);
@@ -251,8 +251,8 @@ describe(ThumbnailCacheService.name, () => {
       await enable();
       mocks.storage.copyFile.mockRejectedValue(new Error('EIO'));
 
-      await expect(sut.onThumbnailCacheMiss(row(assetA))).resolves.toBeUndefined();
-      await sut.onThumbnailCacheMiss(row(assetB));
+      await expect(sut.onThumbnailCacheRequest(row(assetA))).resolves.toBeUndefined();
+      await sut.onThumbnailCacheRequest(row(assetB));
 
       expect(mocks.storage.unlink).toHaveBeenCalledWith(expect.stringMatching(/\.tmp-[0-9a-f]{8}$/));
       expect(mocks.storage.rename).not.toHaveBeenCalled();

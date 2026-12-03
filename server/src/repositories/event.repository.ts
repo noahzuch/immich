@@ -110,7 +110,7 @@ type EventMap = {
   HlsSessionEnd: [{ sessionId: string }];
 
   // thumbnail cache (fork)
-  ThumbnailCacheMiss: [ThumbnailCacheFile];
+  ThumbnailCacheRequest: [ThumbnailCacheFile];
 
   // websocket events
   WebsocketConnect: [{ userId: string }];

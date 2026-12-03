@@ -882,7 +882,7 @@ describe(AssetMediaService.name, () => {
         mocks.storage.checkFileExists.mockResolvedValue(false);
         const result = await sut.viewThumbnail(authStub.admin, asset.id, { size: AssetMediaSize.THUMBNAIL });
         expect(result).toMatchObject({ path });
-        expect(mocks.websocket.serverSend).toHaveBeenCalledWith('ThumbnailCacheMiss', {
+        expect(mocks.websocket.serverSend).toHaveBeenCalledWith('ThumbnailCacheRequest', {
           assetId: asset.id,
           isEdited: false,
           updateId,

@@ -46,6 +46,6 @@ export const getCachedThumbnailPath = async (
   }
 
   logger.debug(`Thumbnail cache miss ${file.assetId}`);
-  websocket.serverSend('ThumbnailCacheMiss', file);
+  websocket.serverSend('ThumbnailCacheRequest', file);
   return file.path;
 };

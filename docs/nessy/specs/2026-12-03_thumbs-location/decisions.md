@@ -362,6 +362,12 @@ D-19: [accepted] **Integrate through events and one service instead of a core** 
   cache every miss sends one event that the service ignores. Events are not persisted; lost or skipped misses
   are filled by the next sync. (Source: user, 2026-12-03)
 
+D-20: [accepted] **Rename the server event `ThumbnailCacheMiss` to `ThumbnailCacheRequest`** (refines D-19, no
+behaviour change). Upstream server events are named as requests/results between workers (`HlsSessionRequest`,
+`HlsSegmentRequest`, `…Result`) or as lifecycle facts (`ConfigUpdate`, `LibraryCreate`); a "miss" describes internal
+cache state instead of the message's purpose (the API asking the microservices worker to cache a thumbnail).
+Handler renamed to `onThumbnailCacheRequest`. (Source: user, 2026-12-03)
+
 ## Open Questions / Assumptions
 
 Q-1: [assumption] Actual size split thumbnail vs. preview vs. fullsize on the user's server.

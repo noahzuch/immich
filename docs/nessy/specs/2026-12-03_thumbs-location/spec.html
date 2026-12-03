@@ -67,10 +67,10 @@ The Storage Box stays the primary and only backed-up location; database paths do
 through repositories, jobs and events, as everywhere upstream. No core, no module-level state. (D-7, D-19, F-20)</p>
 <table>
 <tr><th>File</th><th>Change</th></tr>
-<tr><td><code>server/src/services/thumbnail-cache.service.ts</code> (new, + <code>.spec.ts</code>)</td><td>microservices worker: bootstrap validation and sync queuing, <code>ThumbnailCacheMiss</code> handler (copy), <code>JobSuccess</code> handler (refresh after regeneration), <code>ThumbnailCacheSync</code> job; state (root, free-space minimum, in-flight set, warning flags) as instance fields</td></tr>
+<tr><td><code>server/src/services/thumbnail-cache.service.ts</code> (new, + <code>.spec.ts</code>)</td><td>microservices worker: bootstrap validation and sync queuing, <code>ThumbnailCacheRequest</code> handler (copy), <code>JobSuccess</code> handler (refresh after regeneration), <code>ThumbnailCacheSync</code> job; state (root, free-space minimum, in-flight set, warning flags) as instance fields</td></tr>
 <tr><td><code>server/src/utils/thumbnail-cache.ts</code> (new, + <code>.spec.ts</code>)</td><td>pure helpers: cache path from <code>updateId</code>, name regexes, file type; no state</td></tr>
-<tr><td><code>asset-media.service.ts</code></td><td><code>viewThumbnail()</code>: serve the cache file if it exists, else the stored path plus <code>serverSend('ThumbnailCacheMiss', …)</code></td></tr>
-<tr><td><code>event.repository.ts</code>, <code>websocket.repository.ts</code></td><td>declare the server event <code>ThumbnailCacheMiss</code> (HLS pattern)</td></tr>
+<tr><td><code>asset-media.service.ts</code></td><td><code>viewThumbnail()</code>: serve the cache file if it exists, else the stored path plus <code>serverSend('ThumbnailCacheRequest', …)</code></td></tr>
+<tr><td><code>event.repository.ts</code>, <code>websocket.repository.ts</code></td><td>declare the server event <code>ThumbnailCacheRequest</code> (HLS pattern)</td></tr>
 <tr><td><code>queue.service.ts</code></td><td><code>handleNightlyJobs()</code> adds the sync job when the location is configured</td></tr>
 <tr><td><code>asset.repository.ts</code></td><td><code>getForThumbnail()</code> also selects <code>asset_file.isEdited</code> and <code>updateId</code> (no extra query, F-16)</td></tr>
 <tr><td><code>asset-job.repository.ts</code></td><td>streamed query over thumbnail rows (sync job), lookup of one thumbnail row (refresh)</td></tr>
@@ -91,7 +91,7 @@ no client changes. (D-9 b, c)</li>
 rows and copies them. Deleting first is needed because a thumbnail regenerated under an unchanged row keeps its
 <code>updateId</code> (F-17); if the copy fails, no copy exists and the next request is a miss. (D-10, D-19)</li>
 <li><b>Copy on miss:</b> on a miss <code>viewThumbnail()</code> answers immediately from the Storage Box and
-sends the server event <code>ThumbnailCacheMiss</code> (fire-and-forget). The service in the microservices
+sends the server event <code>ThumbnailCacheRequest</code> (fire-and-forget). The service in the microservices
 worker copies the file. Guards: in-flight set (no duplicate copies), at most 4 concurrent copies (excess
 skipped), free-space guard, all errors caught and logged. Every copy goes to
 <code>&lt;final&gt;.tmp-&lt;random&gt;</code> and is then renamed atomically. (D-9 a, D-19)</li>
@@ -153,7 +153,7 @@ lie inside the media location, so the integrity crawl of <code>thumbs/</code> ne
 <ol class="ac">
 <li><b>AC-1</b> While <code>IMMICH_THUMBNAIL_CACHE_LOCATION</code> is unset, the server SHALL behave as upstream: no cache folder is created, no <code>ThumbnailCacheSync</code> job is queued and <code>viewThumbnail()</code> returns the stored path.<br><i>DoD:</i> unit tests "disabled" in <code>thumbnail-cache.service.spec.ts</code> and <code>asset-media.service.spec.ts</code> pass.</li>
 <li><b>AC-2</b> When a thumbnail of size <code>thumbnail</code> is requested and a cache file for its (assetId, isEdited, updateId) exists, the server SHALL serve the cache file.<br><i>DoD:</i> unit test "cache hit" passes; manual check in <code>mise dev</code>: second load of the grid shows cache hits in the debug log.</li>
-<li><b>AC-3</b> When a requested thumbnail is not in the cache, the server SHALL respond with the stored file and send <code>ThumbnailCacheMiss</code> without waiting, and the service SHALL start at most one copy per file with at most 4 concurrent copies.<br><i>DoD:</i> unit tests "miss serves stored path and sends the event" (asset-media), "duplicate miss copies once", "fifth concurrent copy skipped" (service) pass.</li>
+<li><b>AC-3</b> When a requested thumbnail is not in the cache, the server SHALL respond with the stored file and send <code>ThumbnailCacheRequest</code> without waiting, and the service SHALL start at most one copy per file with at most 4 concurrent copies.<br><i>DoD:</i> unit tests "miss serves stored path and sends the event" (asset-media), "duplicate miss copies once", "fifth concurrent copy skipped" (service) pass.</li>
 <li><b>AC-4</b> If the access check of <code>viewThumbnail()</code> fails, the server SHALL NOT read, stat or fill the cache.<br><i>DoD:</i> unit test "access denied → cache service not called" passes.</li>
 <li><b>AC-5</b> When <code>AssetGenerateThumbnails</code> or <code>AssetEditThumbnailGeneration</code> succeeds, the server SHALL delete all cached copies of that asset before copying its current thumbnails, also when the row was not upserted.<br><i>DoD:</i> unit tests in <code>thumbnail-cache.service.spec.ts</code> ("refresh deletes before copy", "failed copy leaves no copy", "other jobs and failed jobs ignored") pass; manual: rotate an image in <code>mise dev</code> → grid shows the rotated thumbnail.</li>
 <li><b>AC-6</b> The server SHALL NOT cache or serve from the cache any file type other than <code>thumbnail</code>.<br><i>DoD:</i> unit test "preview/fullsize bypass cache" passes.</li>

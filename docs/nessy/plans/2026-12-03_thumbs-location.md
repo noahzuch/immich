@@ -496,7 +496,7 @@
 After the tasks above were implemented and reviewed, the architecture was reworked (journal D-19, F-20):
 `ThumbnailCacheCore` (Task 2) and the `MediaService.syncFiles()` hook (Task 4) were removed. All cache writes and
 their state now live as instance fields in `ThumbnailCacheService` (microservices worker): bootstrap validation and
-sync queuing, the `ThumbnailCacheMiss` server event handler (copy on miss), a `JobSuccess` handler (refresh after
+sync queuing, the `ThumbnailCacheRequest` server event handler (copy on miss), a `JobSuccess` handler (refresh after
 `AssetGenerateThumbnails` / `AssetEditThumbnailGeneration`), and the sync job. `viewThumbnail()` only reads via
 `getCachedThumbnailPath()` in `server/src/utils/thumbnail-cache.ts` (pure helpers, no state) and reports misses with
-`websocketRepository.serverSend('ThumbnailCacheMiss', …)`. The spec (`spec.html`) is the source of truth.
+`websocketRepository.serverSend('ThumbnailCacheRequest', …)`. The spec (`spec.html`) is the source of truth.
