@@ -203,7 +203,7 @@ sets a new `updateId` (also on ON CONFLICT DO UPDATE). (Source: `media.service.t
 
 ## Pre-Mortem (2026-12-03, all mitigations accepted by the user)
 
-D-10: [accepted] **Failure mode 1 — stale thumbnail after regeneration under an unchanged row.**
+D-10: [superseded-by D-19] **Failure mode 1 — stale thumbnail after regeneration under an unchanged row.**
 Root cause: F-17 (`syncFiles()` skips the upsert, `updateId` unchanged), so D-5 alone does not prevent
 stale copies. Mitigation (supersedes D-5; versioned names stay for path changes and pruning): one hook
 in `MediaService.syncFiles()` — the common sink of both thumbnail jobs — calls
@@ -261,7 +261,7 @@ non-DI logic upstream lives in "cores" with module-level state (`StorageCore`, `
 `ownerId`. (Source: `base.service.ts:147`, `test/utils.ts:403`, `cores/storage.core.ts`,
 `media.service.ts:49,784` on main)
 
-D-16: [accepted] **Implementation shape within D-7** (fork-isolated still holds):
+D-16: [superseded-by D-19] **Implementation shape within D-7** (fork-isolated still holds):
 - Shared logic (path mapping, guarded copy, read-through `resolve`, `replace`) lives in a new
   `server/src/cores/thumbnail-cache.core.ts` (`ThumbnailCacheCore`) with module-level enabled/root state,
   instantiated cheaply by the calling service with its own repositories. Bootstrap validation, the
@@ -312,6 +312,56 @@ copy over the fresh one; the sync job cannot detect it because the name matches.
   regeneration fixes it. (Source: final whole-branch review)
 - Impact if wrong: one grid thumbnail shows the pre-rotation image until it is regenerated again.
 
+## Architecture rework (2026-12-03, after the implementation was reviewed)
+
+F-20: [verified] Upstream architecture facts that decide where fork logic belongs:
+- Cores are a legacy pattern upstream removes: `access.core.ts` (8285803c9), `user.core.ts` (f63d25149) and
+  `system-config.core.ts` (a019fb670) were moved to `utils/` functions and `BaseService`; only `StorageCore`
+  remains.
+- Module-level mutable state upstream is limited to process-wide config/env caches and library singletons
+  (`config.repository.ts:418`, `utils/config.ts:19`, `logging.repository.ts:22`, `telemetry.repository.ts:57`,
+  `storage.core.ts:48,50`); operational state lives in instance fields of DI-managed services
+  (`hls.service.ts:25`, `transcoding.service.ts:41`).
+- The 52 `BaseService` services never inject other services; they coordinate through jobs and events.
+  Exceptions (`ApiService`, `FutoBackupsService`, `DatabaseBackupService`) are glue classes outside
+  `BaseService`. Repositories depend mostly on infrastructure repositories (Logging, Config, Event).
+- Every finished job emits the in-process event `JobSuccess { job, response }` (`job.service.ts:90`),
+  consumed e.g. by `TelemetryService.onJobSuccess`.
+- Cross-process server events exist: `HlsService` (API) calls `websocketRepository.serverSend('HlsSessionRequest',
+  …)` and `TranscodingService` handles it with `@OnEvent({ name, server: true, workers: [Microservices] })`;
+  server events are declared in the event map and `serverEvents` (`websocket.repository.ts`). `serverSend` is
+  fire-and-forget.
+(Source: git history and code on main 04cef6901; user questions 2026-12-03)
+
+D-19: [accepted] **Integrate through events and one service instead of a core** (supersedes D-16 and the
+`syncFiles()` hook placement of D-10; behaviour of D-3/D-6/D-9a/D-10/D-13/D-18 is kept).
+- `ThumbnailCacheService` (`BaseService`) owns all cache writes and their state as instance fields (validated
+  root, free-space minimum, in-flight set, warning flags). It runs in the microservices worker:
+  bootstrap validation + queuing the sync job, the `ThumbnailCacheSync` job, the miss handler and the refresh.
+- Read path: `viewThumbnail()` (API) only reads. If `IMMICH_THUMBNAIL_CACHE_LOCATION` is set and the cache file
+  exists, it serves it; otherwise it serves the stored path and sends the new server event
+  `ThumbnailCacheMiss { assetId, isEdited, updateId, path }` (fire-and-forget, HLS pattern). The service
+  handles it with `@OnEvent({ server: true, workers: [Microservices] })` and copies (dedupe, max 4 concurrent,
+  free-space guard, atomic copy).
+- Refresh after regeneration: `@OnEvent({ name: 'JobSuccess' })` for `AssetGenerateThumbnails` and
+  `AssetEditThumbnailGeneration` with response `Success`: delete the asset's cached copies, look up the current
+  rows (`getThumbnailCacheFile`) and copy them. `MediaService` is no longer touched.
+- Nightly: `handleNightlyJobs()` queues the sync job when the location is configured; the job skips when the
+  cache is not enabled in its process.
+- Pure helpers (path builder, regexes, file type) live in `server/src/utils/thumbnail-cache.ts`; no state.
+- `ThumbnailCacheCore` and all module-level state are removed.
+- Evaluated: (1) this design; (2) a `StorageCore`-style singleton core; (3) a `ThumbnailCacheRepository`
+  injected through `BaseService`; (4) utils module with module-level state; (5) refresh via `JobSuccess` but no
+  copy on miss (sync-only fill).
+- Rejected (2): legacy pattern upstream removes, module state. (3): a repository holding policy and state, plus
+  `BaseService`/test-util changes. (4): operational module state in a DI codebase. (5): first view stays slow
+  until the first sync finishes.
+- Chosen because: matches F-20 — services communicate via repositories, jobs and events; state lives on a
+  DI-managed service; no core, no module state; fewer upstream touch points (no `MediaService` change).
+- Accepted: the API process does not know whether the microservices worker validated the cache; with a broken
+  cache every miss sends one event that the service ignores. Events are not persisted; lost or skipped misses
+  are filled by the next sync. (Source: user, 2026-12-03)
+
 ## Open Questions / Assumptions
 
 Q-1: [assumption] Actual size split thumbnail vs. preview vs. fullsize on the user's server.
@@ -332,6 +382,10 @@ Q-3: [assumption] Every rewrite of a thumbnail file also writes its `asset_file`
 - Resolved: FALSE, see F-17. Mitigation decided in the pre-mortem (D-10).
 
 ## Rejected Approaches
+
+ThumbnailCacheCore (core with module-level state), a StorageCore-style singleton, a ThumbnailCacheRepository, and a utils module with operational state (D-19, F-20).
+
+Sync-only fill without copy on miss (D-19): first view slow until the first sync completes.
 
 Creating the cache root (recursive or leaf-only mkdir) at bootstrap: recursive mkdir can hang startup (F-19); leaf-only needs an upstream file change (D-18).
 

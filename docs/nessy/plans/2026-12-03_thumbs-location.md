@@ -488,3 +488,15 @@
 - [ ] Run the manual checks above and note the results for the PR description.
 - [ ] Run the DoD commands; fix anything they report.
 - [ ] Commit: `docs(fork): document thumbnail SSD cache`. Push the branch and open the PR (ask the user before pushing).
+
+---
+
+## Post-implementation rework (D-19)
+
+After the tasks above were implemented and reviewed, the architecture was reworked (journal D-19, F-20):
+`ThumbnailCacheCore` (Task 2) and the `MediaService.syncFiles()` hook (Task 4) were removed. All cache writes and
+their state now live as instance fields in `ThumbnailCacheService` (microservices worker): bootstrap validation and
+sync queuing, the `ThumbnailCacheMiss` server event handler (copy on miss), a `JobSuccess` handler (refresh after
+`AssetGenerateThumbnails` / `AssetEditThumbnailGeneration`), and the sync job. `viewThumbnail()` only reads via
+`getCachedThumbnailPath()` in `server/src/utils/thumbnail-cache.ts` (pure helpers, no state) and reports misses with
+`websocketRepository.serverSend('ThumbnailCacheMiss', …)`. The spec (`spec.html`) is the source of truth.

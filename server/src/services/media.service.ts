@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { FACE_THUMBNAIL_SIZE, THUMBNAIL_DECODING_TIER } from 'src/constants.js';
 import { ImagePathOptions, StorageCore, ThumbnailPathEntity } from 'src/cores/storage.core.js';
-import { ThumbnailCacheCore } from 'src/cores/thumbnail-cache.core.js';
 import { AssetFile } from 'src/database.js';
 import { OnEvent, OnJob } from 'src/decorators.js';
 import { ConfigFFmpegDto, SystemConfig } from 'src/dtos/config.dto.js';
@@ -817,15 +816,6 @@ export class MediaService extends BaseService {
 
     if (toUpsert.length > 0) {
       await this.assetRepository.upsertFiles(toUpsert);
-    }
-
-    if (ThumbnailCacheCore.isEnabled()) {
-      const thumbnailCache = new ThumbnailCacheCore(this.storageRepository, this.assetJobRepository, this.logger);
-      for (const file of newFiles) {
-        if (file.type === AssetFileType.Thumbnail) {
-          await thumbnailCache.replace(file.assetId, file.isEdited);
-        }
-      }
     }
 
     if (toDelete.size > 0) {
