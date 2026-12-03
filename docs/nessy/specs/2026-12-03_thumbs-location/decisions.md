@@ -165,7 +165,7 @@ Upstream files only get thin wiring: `viewThumbnail()` asks the service for a ca
   upstream contribution unlikely for a network-storage-specific feature.
 - Chosen because: same behaviour with far fewer and smaller conflict points. (Source: user, 2026-12-03)
 
-D-8: [accepted] **Degrade gracefully on cache errors.** At bootstrap `ThumbnailCacheService` creates the
+D-8: [superseded-by D-18] **Degrade gracefully on cache errors.** At bootstrap `ThumbnailCacheService` creates the
 cache folder if missing and performs a test write; on failure it logs one clear error and the process runs
 with the cache disabled (all thumbnails from the Storage Box, no sync job queued). Any later failed cache
 read or copy falls back to the Storage Box for that request and is logged (rate-limited), never surfaced
@@ -284,6 +284,34 @@ D-17: [accepted] **Keep the two-level `ab/cd/` sharding** of the cache layout (D
   acceptable against 38 GB free (F-10).
 - (Source: user, 2026-12-03)
 
+## Final review (2026-12-03)
+
+F-19: [verified] Node's recursive `fs.mkdirSync(path, { recursive: true })` (used by
+`StorageRepository.mkdirSync`) loops forever when `mkdir(child)` returns ENOENT although the parent
+exists (e.g. under `/proc`, `/sys`, some FUSE/network mounts). Observed in `mise dev` with
+`IMMICH_THUMBNAIL_CACHE_LOCATION=/proc/thumb-cache`: both server processes at 100% CPU, startup never
+finished; the try/catch cannot help because the call never returns. (Source: Task 6 manual test,
+final whole-branch review)
+
+D-18: [accepted] **Degrade gracefully; the cache folder must already exist** (supersedes D-8). At
+bootstrap `ThumbnailCacheService` does NOT create the cache root. If the root does not exist or is not a
+directory, or the test write fails, it logs one clear error and the process runs with the cache disabled
+(all thumbnails from the Storage Box, no sync job queued). Any later failed cache read or copy falls back
+to the Storage Box for that request and is logged (rate-limited), never surfaced to the client. The
+`ab/cd` subfolders below a validated root are still created on demand.
+- Evaluated: (1) require the folder to exist, no mkdir of the root; (2) create only the last path
+  segment with a new non-recursive mkdir method in upstream `storage.repository.ts`.
+- Rejected (2): one more conflict point in an upstream file for a case the Docker mount never hits.
+- Chosen because: F-19 breaks the rule that a cache problem never stops startup; the deployment mounts the
+  folder, so it always exists. README states that the folder must exist. (Source: user, 2026-12-03)
+
+Q-4: [assumption] Cross-process race on in-place regeneration (row unchanged, same `updateId`): an API
+worker read-through copy started just before the microservices worker's `replace()` can rename a stale
+copy over the fresh one; the sync job cannot detect it because the name matches.
+- Current assumption: acceptable for a single-user home server; the window is milliseconds and the next
+  regeneration fixes it. (Source: final whole-branch review)
+- Impact if wrong: one grid thumbnail shows the pre-rotation image until it is regenerated again.
+
 ## Open Questions / Assumptions
 
 Q-1: [assumption] Actual size split thumbnail vs. preview vs. fullsize on the user's server.
@@ -304,6 +332,8 @@ Q-3: [assumption] Every rewrite of a thumbnail file also writes its `asset_file`
 - Resolved: FALSE, see F-17. Mitigation decided in the pre-mortem (D-10).
 
 ## Rejected Approaches
+
+Creating the cache root (recursive or leaf-only mkdir) at bootstrap: recursive mkdir can hang startup (F-19); leaf-only needs an upstream file change (D-18).
 
 One-level cache sharding: user prefers upstream's two-level layout (D-17).
 

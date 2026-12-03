@@ -136,7 +136,8 @@ job prunes it. (D-10, F-13, F-17)</li>
 Expected size for the current library: about 0.6 GB against 38 GB free. This is an estimate (about 20 KB per thumbnail, not measured on the server). (D-4, F-5, F-10, F-12, Q-1)</p>
 
 <h3>Error handling</h3>
-<p>At startup the service creates the cache folder if missing and does a test write. On failure it logs
+<p>At startup the service checks that the cache folder exists and is a directory (it never creates the
+root; the deployment mounts it) and does a test write. On failure it logs
 one clear error and runs with the cache disabled: everything is served from the Storage Box and no sync job
 is queued. A later failed cache read or copy falls back to the Storage Box for that request, is logged
 (rate-limited) and never reaches the client as an error. The cache is also disabled if its location
@@ -144,7 +145,7 @@ equals, lies inside or contains the media location. On success startup logs
 "thumbnail cache enabled at &lt;path&gt;". Each request logs hit or miss at debug level. The cache folder
 gets no <code>.immich</code> marker and is not part of upstream's marker or integrity checks: it can never
 lie inside the media location, so the integrity crawl of <code>thumbs/</code> never sees it.
-(D-8, D-11, D-14, D-15, F-3)</p>
+(D-11, D-14, D-15, D-18, F-3, F-19)</p>
 
 <h2>Acceptance Criteria</h2>
 <ol class="ac">
@@ -155,7 +156,7 @@ lie inside the media location, so the integrity crawl of <code>thumbs/</code> ne
 <li><b>AC-5</b> When <code>syncFiles()</code> processes a generated thumbnail, the server SHALL delete all cached copies for that (assetId, isEdited) before copying the new file, also when the row is not upserted.<br><i>DoD:</i> unit tests in <code>media.service.spec.ts</code> ("replace called for unchanged row") and <code>thumbnail-cache.service.spec.ts</code> ("replace deletes before copy", "failed copy leaves no copy") pass; manual: rotate an image in <code>mise dev</code> → grid shows the rotated thumbnail.</li>
 <li><b>AC-6</b> The server SHALL NOT cache or serve from the cache any file type other than <code>thumbnail</code>.<br><i>DoD:</i> unit test "preview/fullsize bypass cache" passes.</li>
 <li><b>AC-7</b> If free space on the cache filesystem is below <code>IMMICH_THUMBNAIL_CACHE_MIN_FREE</code> (default 5 GB), the server SHALL skip every copy and log one warning.<br><i>DoD:</i> unit test "below min free → no copy, one warning" passes for write-through, read-through and sync.</li>
-<li><b>AC-8</b> If the cache folder cannot be created or written at startup, the server SHALL log one error and run with the cache disabled, and SHALL NOT fail to start.<br><i>DoD:</i> unit test "broken folder → disabled, bootstrap resolves" passes.</li>
+<li><b>AC-8</b> If the cache folder does not exist, is not a directory, or cannot be written at startup, the server SHALL log one error and run with the cache disabled, and SHALL NOT fail to start.<br><i>DoD:</i> unit tests "missing folder → disabled, no mkdir", "not a directory → disabled" and "not writable → disabled", each with bootstrap resolving, pass. (D-18)</li>
 <li><b>AC-9</b> If the cache location equals, lies inside or contains the media location, the server SHALL disable the cache and log an error.<br><i>DoD:</i> unit tests for the three overlap cases pass.</li>
 <li><b>AC-10</b> When <code>ThumbnailCacheSync</code> runs, the server SHALL copy every thumbnail missing in the cache, delete cache files that match the cache name pattern but no current row, delete <code>*.tmp-*</code> files older than 1 hour, and SHALL NOT delete any other file.<br><i>DoD:</i> unit tests "sync copies missing", "prunes old version", "prunes deleted asset", "removes old tmp", "keeps foreign file" pass; medium test for the new streamed query passes.</li>
 <li><b>AC-11</b> While the cache is enabled, the server SHALL queue <code>ThumbnailCacheSync</code> on the <code>BackgroundTask</code> queue at bootstrap of the microservices worker behind <code>DatabaseLock.ThumbnailCacheSync</code> and in <code>handleNightlyJobs()</code>.<br><i>DoD:</i> unit tests in <code>thumbnail-cache.service.spec.ts</code> and <code>queue.service.spec.ts</code> pass.</li>
