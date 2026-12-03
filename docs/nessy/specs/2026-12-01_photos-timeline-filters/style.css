@@ -1,0 +1,92 @@
+:root {
+  --bg: #fafafa;
+  --fg: #1f2328;
+  --muted: #59636e;
+  --card: #ffffff;
+  --border: #d1d9e0;
+  --accent: #4250af;
+  --accent-soft: #e8eaf8;
+  --ok: #1a7f37;
+  --ok-soft: #dafbe1;
+  --warn: #9a6700;
+  --warn-soft: #fff8c5;
+  --code: #f0f2f4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117;
+    --fg: #e6edf3;
+    --muted: #9198a1;
+    --card: #151b23;
+    --border: #3d444d;
+    --accent: #adbcff;
+    --accent-soft: #1e2440;
+    --ok: #4ac26b;
+    --ok-soft: #12261a;
+    --warn: #d29922;
+    --warn-soft: #2b2111;
+    --code: #1f2630;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 15px/1.55 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+main { max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 1.6rem; margin: 0 0 4px; }
+h2 { font-size: 1.2rem; margin: 32px 0 8px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+h3 { font-size: 1rem; margin: 20px 0 6px; }
+.sub { color: var(--muted); margin: 0 0 16px; }
+code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 0.9em; }
+pre { background: var(--code); padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 0.85em; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin: 12px 0; }
+.question { border-left: 4px solid var(--accent); background: var(--accent-soft); }
+.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.option h3 { margin-top: 0; }
+.rec { border: 2px solid var(--ok); }
+.tag { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 1px 8px; border-radius: 99px; margin-left: 6px; vertical-align: middle; }
+.tag.rec { background: var(--ok-soft); color: var(--ok); border: none; }
+.tag.warn { background: var(--warn-soft); color: var(--warn); }
+.tag.open { background: var(--warn-soft); color: var(--warn); }
+.tag.done { background: var(--ok-soft); color: var(--ok); }
+table { border-collapse: collapse; width: 100%; font-size: 0.9em; }
+th, td { border: 1px solid var(--border); padding: 6px 8px; text-align: left; vertical-align: top; }
+th { background: var(--code); }
+ul.pro li::marker { content: '+ '; color: var(--ok); }
+ul.con li::marker { content: '– '; color: var(--warn); }
+.mermaid { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px; overflow-x: auto; }
+.refs { color: var(--muted); font-size: 0.85em; }
+.pending { color: var(--muted); font-style: italic; }
+/* small UI mockups */
+.mock { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--card); }
+.mock .bar { display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0 12px; border-bottom: 1px solid var(--border); }
+.mock .btns { display: flex; gap: 6px; }
+.mock .btn { border: 1px solid var(--border); border-radius: 99px; padding: 2px 10px; font-size: 0.8rem; }
+.mock .btn.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.mock .grid { display: flex; gap: 4px; padding: 8px; flex-wrap: wrap; }
+.mock .thumb { position: relative; width: 120px; height: 90px; border-radius: 6px; background: linear-gradient(135deg, #7a8fa6, #3f5268); color: #fff; font-size: 0.7rem; }
+.mock .thumb .labels { position: absolute; top: 4px; left: 6px; right: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px #000; }
+.mock .thumb .owner { position: absolute; bottom: 4px; right: 6px; font-weight: 600; text-shadow: 0 1px 2px #000; }
+/* inline SVG diagrams */
+.dia { display: block; width: 100%; height: auto; background: var(--card); border: 1px solid var(--border); border-radius: 10px; margin: 12px 0; }
+.dia .box { fill: var(--bg); stroke: var(--muted); stroke-width: 1.2; }
+.dia .box.up { stroke: var(--accent); stroke-width: 1.6; stroke-dasharray: 6 3; }
+.dia .box.opt { stroke-dasharray: 4 3; }
+.dia .box.hl { fill: var(--accent-soft); stroke: var(--accent); }
+.dia .grp { fill: none; stroke: var(--border); stroke-width: 1; }
+.dia text { fill: var(--fg); font-size: 13px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.dia text.t { font-weight: 600; }
+.dia text.s { fill: var(--muted); font-size: 11.5px; }
+.dia text.g { fill: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: 0.04em; }
+.dia text.l { fill: var(--accent); font-size: 11.5px; font-weight: 600; }
+.dia .c { text-anchor: middle; }
+.dia .ln { stroke: var(--muted); stroke-width: 1.4; fill: none; }
+.dia .ln.dot { stroke-dasharray: 3 3; }
+.dia .life { stroke: var(--border); stroke-width: 1.2; stroke-dasharray: 4 4; }
+.dia .ah { fill: var(--muted); }
+.legend { color: var(--muted); font-size: 0.85em; margin-top: -6px; }
+.borrow { font-size: 0.88em; border-left: 3px solid var(--ok); background: var(--ok-soft); padding: 6px 10px; border-radius: 0 6px 6px 0; margin: 8px 0 14px; }
+.borrow strong { color: var(--ok); }

@@ -1,3 +1,4 @@
+import { loadAllPhotosPreview } from '#lib/components/all-photos/all-photos-preview.ts';
 import { memoryManager } from '#lib/managers/memory-manager.svelte.ts';
 import { queryClient } from '#lib/queries/client.ts';
 import { getAllPeopleQuery } from '#lib/queries/person.query.ts';
@@ -10,8 +11,9 @@ export const load = (async ({ url }) => {
   await authenticate(url);
   memoryManager.applyPreferences();
 
-  const [memories] = await Promise.all([
+  const [memories, allPhotos] = await Promise.all([
     memoryManager.loadMemories(),
+    loadAllPhotosPreview(),
     queryClient.query({ ...getAllPeopleQuery({ withHidden: false }), staleTime: 0 }),
     queryClient.query({ ...getExploreDataQuery(), staleTime: 0 }),
   ]);
@@ -19,6 +21,7 @@ export const load = (async ({ url }) => {
 
   return {
     memories,
+    allPhotos,
     meta: {
       title: $t('explore'),
     },
