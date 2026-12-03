@@ -27,6 +27,12 @@ fork-only or possibly upstreamable).
   `IMMICH_THUMBNAIL_CACHE_LOCATION=/thumb-cache`. Optional `IMMICH_THUMBNAIL_CACHE_MIN_FREE` (GB of
   free space to keep, default 5). The cache is rebuildable and not part of backups.
 
+  The folder must already exist (the server never creates it; the Docker mount provides it) and
+  must not be inside the media location, otherwise the cache stays disabled and an error is logged.
+  Leave `IMMICH_THUMBNAIL_CACHE_LOCATION` unset to disable the cache; do not set it to an empty
+  value, the server refuses to start. The sync job removes outdated cache copies once they are
+  older than 1 hour.
+
 ## Rules (summary)
 
 - Never use GitHub "Sync fork" / `gh repo sync`, `git push --tags` or `git push --force` without lease.
