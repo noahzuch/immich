@@ -43,6 +43,7 @@ describe(ThumbnailCacheService.name, () => {
     ThumbnailCacheCore.reset();
     StorageCore.setMediaLocation('/data');
     setEnv(mocks, '/cache');
+    mocks.storage.stat.mockResolvedValue({ isDirectory: () => true } as Stats);
     mocks.storage.createOrOverwriteFile.mockResolvedValue();
     mocks.storage.unlink.mockResolvedValue();
     mocks.storage.checkDiskUsage.mockResolvedValue(usage(50 * GIB));
@@ -74,7 +75,7 @@ describe(ThumbnailCacheService.name, () => {
     it('should enable the cache for a writable folder', async () => {
       await sut.onBootstrap();
 
-      expect(mocks.storage.mkdirSync).toHaveBeenCalledWith('/cache');
+      expect(mocks.storage.stat).toHaveBeenCalledWith('/cache');
       expect(mocks.storage.createOrOverwriteFile).toHaveBeenCalledWith(
         '/cache/.immich-thumbnail-cache-check',
         expect.any(Buffer),
@@ -83,6 +84,30 @@ describe(ThumbnailCacheService.name, () => {
       expect(ThumbnailCacheCore.isEnabled()).toBe(true);
       expect(ThumbnailCacheCore.getRoot()).toBe('/cache');
       expect(mocks.logger.log).toHaveBeenCalledWith('Thumbnail cache enabled at /cache');
+    });
+
+    it('should disable the cache without creating the folder when it is missing', async () => {
+      mocks.storage.stat.mockRejectedValue(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }));
+
+      await expect(sut.onBootstrap()).resolves.toBeUndefined();
+
+      expect(mocks.storage.mkdirSync).not.toHaveBeenCalled();
+      expect(mocks.storage.createOrOverwriteFile).not.toHaveBeenCalled();
+      expect(mocks.logger.error).toHaveBeenCalledTimes(1);
+      expect(mocks.logger.error).toHaveBeenCalledWith(
+        expect.stringContaining('/cache does not exist or is not a directory'),
+      );
+      expect(ThumbnailCacheCore.isEnabled()).toBe(false);
+    });
+
+    it('should disable the cache when the path is not a directory', async () => {
+      mocks.storage.stat.mockResolvedValue({ isDirectory: () => false } as Stats);
+
+      await sut.onBootstrap();
+
+      expect(mocks.logger.error).toHaveBeenCalledTimes(1);
+      expect(mocks.storage.createOrOverwriteFile).not.toHaveBeenCalled();
+      expect(ThumbnailCacheCore.isEnabled()).toBe(false);
     });
 
     it('should disable the cache when the folder is not writable', async () => {

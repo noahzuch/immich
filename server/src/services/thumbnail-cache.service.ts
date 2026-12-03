@@ -33,9 +33,19 @@ export class ThumbnailCacheService extends BaseService {
       return;
     }
 
+    // never create the root: recursive mkdir can loop forever on paths like /proc/x
+    try {
+      const stats = await this.storageRepository.stat(root);
+      if (!stats.isDirectory()) {
+        throw new Error('not a directory');
+      }
+    } catch {
+      this.logger.error(`Thumbnail cache disabled: ${root} does not exist or is not a directory`);
+      return;
+    }
+
     const probe = join(root, PROBE_FILE);
     try {
-      this.storageRepository.mkdirSync(root);
       await this.storageRepository.createOrOverwriteFile(probe, Buffer.from('ok'));
       await this.storageRepository.unlink(probe);
     } catch (error) {
