@@ -294,7 +294,7 @@ export class AssetMediaService extends BaseService {
     const fileNameBase = isMetadataHidden(auth) ? id : getFileNameWithoutExtension(originalFileName);
     const fileName = `${fileNameBase}_${size}${getFilenameExtension(path)}`;
 
-    const cacheRoot = getThumbnailCacheRoot(this.configRepository.getEnv().storage.thumbnailCache.location);
+    const cacheRoot = getThumbnailCacheRoot(this.configRepository);
     const servedPath =
       cacheRoot && size === AssetFileType.Thumbnail && fileUpdateId
         ? await getCachedThumbnailPath(

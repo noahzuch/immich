@@ -38,9 +38,8 @@ export class ThumbnailCacheService extends BaseService {
 
   @OnEvent({ name: 'AppBootstrap', workers: [ImmichWorker.Microservices] })
   async onBootstrap(): Promise<void> {
-    const { location, minFreeBytes } = this.configRepository.getEnv().storage.thumbnailCache;
-    this.root = await this.validate(getThumbnailCacheRoot(location));
-    this.minFreeBytes = minFreeBytes;
+    this.root = await this.validate(getThumbnailCacheRoot(this.configRepository));
+    this.minFreeBytes = this.configRepository.getEnv().storage.thumbnailCache.minFreeBytes;
     if (!this.root) {
       return;
     }
