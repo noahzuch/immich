@@ -141,4 +141,76 @@ describe(AssetJobRepository.name, () => {
       );
     });
   });
+
+  describe('streamThumbnailCacheFiles', () => {
+    it('should yield nothing without files', async () => {
+      const { ctx, sut } = setup();
+      const { user } = await ctx.newUser();
+      const { asset } = await ctx.newAsset({ ownerId: user.id });
+      const rows = await consume(sut.streamThumbnailCacheFiles());
+      expect(rows.filter((row) => row.assetId === asset.id)).toEqual([]);
+    });
+
+    it('should yield only thumbnail rows', async () => {
+      const { ctx, sut } = setup();
+      const { user } = await ctx.newUser();
+      const { asset } = await ctx.newAsset({ ownerId: user.id });
+      await ctx.newAssetFile({ assetId: asset.id, type: AssetFileType.Thumbnail, path: 'thumbnail.jpg' });
+      await ctx.newAssetFile({
+        assetId: asset.id,
+        type: AssetFileType.Thumbnail,
+        path: 'thumbnail-edited.jpg',
+        isEdited: true,
+      });
+      await ctx.newAssetFile({ assetId: asset.id, type: AssetFileType.Preview, path: 'preview.jpg' });
+
+      const rows = (await consume(sut.streamThumbnailCacheFiles())).filter((row) => row.assetId === asset.id);
+      expect(rows).toHaveLength(2);
+      expect(rows).toEqual(
+        expect.arrayContaining([
+          {
+            assetId: asset.id,
+            isEdited: false,
+            updateId: expect.stringMatching(/^[\da-f-]{36}$/),
+            path: 'thumbnail.jpg',
+          },
+          {
+            assetId: asset.id,
+            isEdited: true,
+            updateId: expect.stringMatching(/^[\da-f-]{36}$/),
+            path: 'thumbnail-edited.jpg',
+          },
+        ]),
+      );
+    });
+  });
+
+  describe('getThumbnailCacheFile', () => {
+    it('should return the requested thumbnail variant', async () => {
+      const { ctx, sut } = setup();
+      const { user } = await ctx.newUser();
+      const { asset } = await ctx.newAsset({ ownerId: user.id });
+      await ctx.newAssetFile({ assetId: asset.id, type: AssetFileType.Thumbnail, path: 'thumbnail.jpg' });
+      await ctx.newAssetFile({
+        assetId: asset.id,
+        type: AssetFileType.Thumbnail,
+        path: 'thumbnail-edited.jpg',
+        isEdited: true,
+      });
+
+      await expect(sut.getThumbnailCacheFile(asset.id, true)).resolves.toEqual({
+        updateId: expect.any(String),
+        path: 'thumbnail-edited.jpg',
+      });
+      await expect(sut.getThumbnailCacheFile(asset.id, false)).resolves.toEqual({
+        updateId: expect.any(String),
+        path: 'thumbnail.jpg',
+      });
+    });
+
+    it('should return undefined for an unknown asset', async () => {
+      const { sut } = setup();
+      await expect(sut.getThumbnailCacheFile('00000000-0000-4000-8000-000000000000', false)).resolves.toBeUndefined();
+    });
+  });
 });
