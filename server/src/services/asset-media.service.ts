@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import sanitize from 'sanitize-filename';
 import { StorageCore } from 'src/cores/storage.core.js';
+import { ThumbnailCacheCore } from 'src/cores/thumbnail-cache.core.js';
 import { Asset, AuthSharedLink } from 'src/database.js';
 import {
   AssetBulkUploadCheckResponseDto,
@@ -272,7 +273,8 @@ export class AssetMediaService extends BaseService {
 
     const edited = isEditedOnly(auth, dto.edited);
     const size = (dto.size ?? AssetMediaSize.THUMBNAIL) as unknown as AssetFileType;
-    const { originalPath, originalFileName, path } = await this.assetRepository.getForThumbnail(id, size, edited);
+    const { originalPath, originalFileName, path, fileIsEdited, fileUpdateId } =
+      await this.assetRepository.getForThumbnail(id, size, edited);
 
     if (size === AssetFileType.FullSize && mimeTypes.isWebSupportedImage(originalPath) && !edited) {
       // use original file for web supported images
@@ -292,9 +294,19 @@ export class AssetMediaService extends BaseService {
     const fileNameBase = isMetadataHidden(auth) ? id : getFileNameWithoutExtension(originalFileName);
     const fileName = `${fileNameBase}_${size}${getFilenameExtension(path)}`;
 
+    const servedPath =
+      size === AssetFileType.Thumbnail && fileUpdateId
+        ? await new ThumbnailCacheCore(this.storageRepository, this.assetJobRepository, this.logger).resolve({
+            assetId: id,
+            isEdited: !!fileIsEdited,
+            updateId: fileUpdateId,
+            path,
+          })
+        : path;
+
     return new ImmichFileResponse({
       fileName,
-      path,
+      path: servedPath,
       contentType: mimeTypes.lookup(path),
       cacheControl: CacheControl.PrivateWithCache,
     });
