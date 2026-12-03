@@ -10,6 +10,7 @@ import { ImmichWorker, JobStatus, MetadataKey, QueueName, UserAvatarColor, UserS
 import { ConfigRepository } from 'src/repositories/config.repository.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import type { JobItem, JobSource, UploadFile } from 'src/types.js';
+import type { ThumbnailCacheFile } from 'src/utils/thumbnail-cache.js';
 
 type EmitHandlers = Partial<{ [T in EmitEvent]: Array<EventItem<T>> }>;
 
@@ -107,6 +108,9 @@ type EventMap = {
   HlsSessionRequest: [{ sessionId: string; assetId: string; ownerId: string }];
   HlsSessionResult: [{ sessionId: string; error?: string }];
   HlsSessionEnd: [{ sessionId: string }];
+
+  // thumbnail cache (fork)
+  ThumbnailCacheMiss: [ThumbnailCacheFile];
 
   // websocket events
   WebsocketConnect: [{ userId: string }];

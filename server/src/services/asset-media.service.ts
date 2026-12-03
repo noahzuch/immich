@@ -1,7 +1,6 @@
 import { BadRequestException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import sanitize from 'sanitize-filename';
 import { StorageCore } from 'src/cores/storage.core.js';
-import { ThumbnailCacheCore } from 'src/cores/thumbnail-cache.core.js';
 import { Asset, AuthSharedLink } from 'src/database.js';
 import {
   AssetBulkUploadCheckResponseDto,
@@ -37,6 +36,7 @@ import { isAssetChecksumConstraint } from 'src/utils/database.js';
 import { ImmichFileResponse, getFileNameWithoutExtension, getFilenameExtension } from 'src/utils/file.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
 import { fromChecksum } from 'src/utils/request.js';
+import { getCachedThumbnailPath, getThumbnailCacheRoot } from 'src/utils/thumbnail-cache.js';
 
 export interface AssetMediaRedirectResponse {
   targetSize: AssetMediaSize | 'original';
@@ -294,14 +294,14 @@ export class AssetMediaService extends BaseService {
     const fileNameBase = isMetadataHidden(auth) ? id : getFileNameWithoutExtension(originalFileName);
     const fileName = `${fileNameBase}_${size}${getFilenameExtension(path)}`;
 
+    const cacheRoot = getThumbnailCacheRoot(this.configRepository.getEnv().storage.thumbnailCache.location);
     const servedPath =
-      size === AssetFileType.Thumbnail && fileUpdateId
-        ? await new ThumbnailCacheCore(this.storageRepository, this.assetJobRepository, this.logger).resolve({
-            assetId: id,
-            isEdited: !!fileIsEdited,
-            updateId: fileUpdateId,
-            path,
-          })
+      cacheRoot && size === AssetFileType.Thumbnail && fileUpdateId
+        ? await getCachedThumbnailPath(
+            { storage: this.storageRepository, websocket: this.websocketRepository, logger: this.logger },
+            cacheRoot,
+            { assetId: id, isEdited: !!fileIsEdited, updateId: fileUpdateId, path },
+          )
         : path;
 
     return new ImmichFileResponse({

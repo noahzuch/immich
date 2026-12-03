@@ -1,8 +1,8 @@
 import { Dirent, Stats } from 'node:fs';
 import { StorageCore } from 'src/cores/storage.core.js';
-import { ThumbnailCacheCore, ThumbnailCacheFile } from 'src/cores/thumbnail-cache.core.js';
 import { DatabaseLock, JobName, JobStatus } from 'src/enum.js';
-import { ThumbnailCacheService } from 'src/services/thumbnail-cache.service.js';
+import { THUMBNAIL_CACHE_MAX_CONCURRENT_FILLS, ThumbnailCacheService } from 'src/services/thumbnail-cache.service.js';
+import { ThumbnailCacheFile, getThumbnailCachePath } from 'src/utils/thumbnail-cache.js';
 import { mockEnvData } from 'test/repositories/config.repository.mock.js';
 import { ServiceMocks, makeStream, newTestService } from 'test/utils.js';
 
@@ -28,32 +28,41 @@ const dir = (name: string) => ({ name, isFile: () => false, isDirectory: () => t
 const file = (name: string) => ({ name, isFile: () => true, isDirectory: () => false }) as unknown as Dirent;
 const other = (name: string) => ({ name, isFile: () => false, isDirectory: () => false }) as unknown as Dirent;
 
-const setEnv = (mocks: ServiceMocks, location: string | undefined) => {
-  mocks.config.getEnv.mockReturnValue(
-    mockEnvData({ storage: { ignoreMountCheckErrors: false, thumbnailCache: { location, minFreeBytes: 0 } } }),
-  );
+const deferred = () => {
+  let resolve!: () => void;
+  const promise = new Promise<void>((r) => (resolve = r));
+  return { promise, resolve };
 };
 
 describe(ThumbnailCacheService.name, () => {
   let sut: ThumbnailCacheService;
   let mocks: ServiceMocks;
 
+  const setEnv = (location: string | undefined, minFreeBytes = 0) => {
+    mocks.config.getEnv.mockReturnValue(
+      mockEnvData({ storage: { ignoreMountCheckErrors: false, thumbnailCache: { location, minFreeBytes } } }),
+    );
+  };
+
+  /** bootstraps the service with a valid /cache folder and clears the calls made by the bootstrap */
+  const enable = async (minFreeBytes = 0) => {
+    setEnv('/cache', minFreeBytes);
+    await sut.onBootstrap();
+    vitest.clearAllMocks();
+  };
+
   beforeEach(() => {
     ({ sut, mocks } = newTestService(ThumbnailCacheService));
-    ThumbnailCacheCore.reset();
     StorageCore.setMediaLocation('/data');
-    setEnv(mocks, '/cache');
+    setEnv('/cache');
     mocks.storage.stat.mockResolvedValue({ isDirectory: () => true } as Stats);
     mocks.storage.createOrOverwriteFile.mockResolvedValue();
     mocks.storage.unlink.mockResolvedValue();
     mocks.storage.checkDiskUsage.mockResolvedValue(usage(50 * GIB));
     mocks.storage.copyFile.mockResolvedValue();
     mocks.storage.rename.mockResolvedValue();
+    mocks.storage.readdir.mockResolvedValue([]);
     mocks.storage.removeEmptyDirs.mockResolvedValue();
-  });
-
-  afterAll(() => {
-    ThumbnailCacheCore.reset();
   });
 
   it('should work', () => {
@@ -62,17 +71,19 @@ describe(ThumbnailCacheService.name, () => {
 
   describe('onBootstrap', () => {
     it('should do nothing when no location is configured', async () => {
-      setEnv(mocks, undefined);
+      setEnv(undefined);
+      mocks.database.tryLock.mockResolvedValue(true);
 
       await sut.onBootstrap();
-      await sut.onBootstrapQueueSync();
 
-      expect(mocks.storage.mkdirSync).not.toHaveBeenCalled();
-      expect(ThumbnailCacheCore.isEnabled()).toBe(false);
+      expect(mocks.storage.stat).not.toHaveBeenCalled();
       expect(mocks.job.queue).not.toHaveBeenCalled();
+      await expect(sut.handleThumbnailCacheSync()).resolves.toBe(JobStatus.Skipped);
     });
 
-    it('should enable the cache for a writable folder', async () => {
+    it('should enable the cache for a writable folder and queue a sync', async () => {
+      mocks.database.tryLock.mockResolvedValue(true);
+
       await sut.onBootstrap();
 
       expect(mocks.storage.stat).toHaveBeenCalledWith('/cache');
@@ -81,9 +92,18 @@ describe(ThumbnailCacheService.name, () => {
         expect.any(Buffer),
       );
       expect(mocks.storage.unlink).toHaveBeenCalledWith('/cache/.immich-thumbnail-cache-check');
-      expect(ThumbnailCacheCore.isEnabled()).toBe(true);
-      expect(ThumbnailCacheCore.getRoot()).toBe('/cache');
       expect(mocks.logger.log).toHaveBeenCalledWith('Thumbnail cache enabled at /cache');
+      expect(mocks.database.tryLock).toHaveBeenCalledWith(DatabaseLock.ThumbnailCacheSync);
+      expect(mocks.job.queue).toHaveBeenCalledWith({ name: JobName.ThumbnailCacheSync });
+    });
+
+    it('should not queue a sync without the lock', async () => {
+      mocks.database.tryLock.mockResolvedValue(false);
+
+      await sut.onBootstrap();
+
+      expect(mocks.logger.log).toHaveBeenCalledWith('Thumbnail cache enabled at /cache');
+      expect(mocks.job.queue).not.toHaveBeenCalled();
     });
 
     it('should disable the cache without creating the folder when it is missing', async () => {
@@ -97,7 +117,8 @@ describe(ThumbnailCacheService.name, () => {
       expect(mocks.logger.error).toHaveBeenCalledWith(
         expect.stringContaining('/cache does not exist or is not a directory'),
       );
-      expect(ThumbnailCacheCore.isEnabled()).toBe(false);
+      expect(mocks.database.tryLock).not.toHaveBeenCalled();
+      await expect(sut.handleThumbnailCacheSync()).resolves.toBe(JobStatus.Skipped);
     });
 
     it('should disable the cache when the path is not a directory', async () => {
@@ -107,7 +128,7 @@ describe(ThumbnailCacheService.name, () => {
 
       expect(mocks.logger.error).toHaveBeenCalledTimes(1);
       expect(mocks.storage.createOrOverwriteFile).not.toHaveBeenCalled();
-      expect(ThumbnailCacheCore.isEnabled()).toBe(false);
+      await expect(sut.handleThumbnailCacheSync()).resolves.toBe(JobStatus.Skipped);
     });
 
     it('should disable the cache when the folder is not writable', async () => {
@@ -117,96 +138,228 @@ describe(ThumbnailCacheService.name, () => {
 
       expect(mocks.logger.error).toHaveBeenCalledTimes(1);
       expect(mocks.logger.error).toHaveBeenCalledWith(expect.stringContaining('not writable'));
-      expect(ThumbnailCacheCore.isEnabled()).toBe(false);
-    });
-
-    it('should disable a previously enabled cache when validation fails', async () => {
-      ThumbnailCacheCore.enable('/cache', 0);
-      mocks.storage.createOrOverwriteFile.mockRejectedValue(new Error('EACCES'));
-
-      await sut.onBootstrap();
-
-      expect(ThumbnailCacheCore.isEnabled()).toBe(false);
+      await expect(sut.handleThumbnailCacheSync()).resolves.toBe(JobStatus.Skipped);
     });
 
     it.each(['/data', '/data/thumbs/cache', '/'])(
       'should reject %s overlapping the media location',
       async (location) => {
-        setEnv(mocks, location);
+        setEnv(location);
 
         await sut.onBootstrap();
 
-        expect(ThumbnailCacheCore.isEnabled()).toBe(false);
         expect(mocks.logger.error).toHaveBeenCalledTimes(1);
-        expect(mocks.storage.mkdirSync).not.toHaveBeenCalled();
+        expect(mocks.storage.stat).not.toHaveBeenCalled();
+        await expect(sut.handleThumbnailCacheSync()).resolves.toBe(JobStatus.Skipped);
       },
     );
 
     it('should allow a sibling folder sharing the media location prefix', async () => {
-      setEnv(mocks, '/datacache');
+      setEnv('/datacache');
 
       await sut.onBootstrap();
 
-      expect(ThumbnailCacheCore.isEnabled()).toBe(true);
-      expect(ThumbnailCacheCore.getRoot()).toBe('/datacache');
       expect(mocks.logger.error).not.toHaveBeenCalled();
+      expect(mocks.logger.log).toHaveBeenCalledWith('Thumbnail cache enabled at /datacache');
     });
   });
 
-  describe('onBootstrapQueueSync', () => {
-    it('should queue a sync when enabled and the lock is acquired', async () => {
-      ThumbnailCacheCore.enable('/cache', 0);
-      mocks.database.tryLock.mockResolvedValue(true);
+  describe('onThumbnailCacheMiss', () => {
+    it('should ignore misses while the cache is disabled', async () => {
+      await sut.onThumbnailCacheMiss(row(assetA));
 
-      await sut.onBootstrapQueueSync();
-
-      expect(mocks.database.tryLock).toHaveBeenCalledWith(DatabaseLock.ThumbnailCacheSync);
-      expect(mocks.job.queue).toHaveBeenCalledWith({ name: JobName.ThumbnailCacheSync });
+      expect(mocks.storage.copyFile).not.toHaveBeenCalled();
     });
 
-    it('should not queue a sync without the lock', async () => {
-      ThumbnailCacheCore.enable('/cache', 0);
-      mocks.database.tryLock.mockResolvedValue(false);
+    it('should copy the file atomically through a temporary file', async () => {
+      await enable();
+      const a = row(assetA);
 
-      await sut.onBootstrapQueueSync();
+      await sut.onThumbnailCacheMiss(a);
 
-      expect(mocks.job.queue).not.toHaveBeenCalled();
+      const cachePath = getThumbnailCachePath('/cache', a);
+      expect(mocks.storage.mkdirSync).toHaveBeenCalledWith(`/cache/ab/cd`);
+      expect(mocks.storage.copyFile).toHaveBeenCalledWith(a.path, expect.stringMatching(/\.tmp-[0-9a-f]{8}$/));
+      const tmp = mocks.storage.copyFile.mock.calls[0][1];
+      expect(tmp.startsWith(cachePath)).toBe(true);
+      expect(mocks.storage.rename).toHaveBeenCalledWith(tmp, cachePath);
     });
 
-    it('should not queue a sync when the cache is disabled', async () => {
-      mocks.database.tryLock.mockResolvedValue(true);
+    it('should ignore files outside the media location', async () => {
+      await enable();
 
-      await sut.onBootstrapQueueSync();
+      await sut.onThumbnailCacheMiss({ ...row(assetA), path: '/etc/passwd' });
 
-      expect(mocks.database.tryLock).not.toHaveBeenCalled();
-      expect(mocks.job.queue).not.toHaveBeenCalled();
+      expect(mocks.storage.copyFile).not.toHaveBeenCalled();
+    });
+
+    it('should copy a missed file only once while a copy is running', async () => {
+      await enable();
+      const pending = deferred();
+      mocks.storage.copyFile.mockReturnValue(pending.promise);
+
+      const first = sut.onThumbnailCacheMiss(row(assetA));
+      await sut.onThumbnailCacheMiss(row(assetA));
+      pending.resolve();
+      await first;
+
+      expect(mocks.storage.copyFile).toHaveBeenCalledTimes(1);
+    });
+
+    it('should skip misses beyond the concurrency limit', async () => {
+      await enable();
+      const pending = deferred();
+      mocks.storage.copyFile.mockReturnValue(pending.promise);
+      const ids = Array.from(
+        { length: THUMBNAIL_CACHE_MAX_CONCURRENT_FILLS + 1 },
+        (_, i) => `abcd0000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+      );
+
+      const running = ids.map((id) => sut.onThumbnailCacheMiss(row(id)));
+      await vitest.waitFor(() =>
+        expect(mocks.storage.copyFile).toHaveBeenCalledTimes(THUMBNAIL_CACHE_MAX_CONCURRENT_FILLS),
+      );
+      pending.resolve();
+      await Promise.all(running);
+
+      expect(mocks.storage.copyFile).toHaveBeenCalledTimes(THUMBNAIL_CACHE_MAX_CONCURRENT_FILLS);
+
+      await sut.onThumbnailCacheMiss(row(ids.at(-1)!));
+      expect(mocks.storage.copyFile).toHaveBeenCalledTimes(THUMBNAIL_CACHE_MAX_CONCURRENT_FILLS + 1);
+    });
+
+    it('should not copy below the free-space limit and warn once until space recovers', async () => {
+      await enable(10 * GIB);
+      mocks.storage.checkDiskUsage.mockResolvedValue(usage(1 * GIB));
+
+      await sut.onThumbnailCacheMiss(row(assetA));
+      await sut.onThumbnailCacheMiss(row(assetB));
+
+      expect(mocks.storage.copyFile).not.toHaveBeenCalled();
+      expect(mocks.logger.warn).toHaveBeenCalledTimes(1);
+
+      mocks.storage.checkDiskUsage.mockResolvedValue(usage(50 * GIB));
+      await sut.onThumbnailCacheMiss(row(assetA));
+      mocks.storage.checkDiskUsage.mockResolvedValue(usage(1 * GIB));
+      await sut.onThumbnailCacheMiss(row(assetB));
+
+      expect(mocks.storage.copyFile).toHaveBeenCalledTimes(1);
+      expect(mocks.logger.warn).toHaveBeenCalledTimes(2);
+    });
+
+    it('should clean up the temporary file and rate-limit warnings when copying fails', async () => {
+      await enable();
+      mocks.storage.copyFile.mockRejectedValue(new Error('EIO'));
+
+      await expect(sut.onThumbnailCacheMiss(row(assetA))).resolves.toBeUndefined();
+      await sut.onThumbnailCacheMiss(row(assetB));
+
+      expect(mocks.storage.unlink).toHaveBeenCalledWith(expect.stringMatching(/\.tmp-[0-9a-f]{8}$/));
+      expect(mocks.storage.rename).not.toHaveBeenCalled();
+      expect(mocks.logger.warn).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('onJobSuccess', () => {
+    const job = (name: JobName.AssetGenerateThumbnails | JobName.AssetEditThumbnailGeneration) => ({
+      name,
+      data: { id: assetA },
+    });
+
+    beforeEach(() => {
+      mocks.storage.readdir.mockResolvedValue([
+        `${assetA}_thumbnail_${oldUpdateId}.webp`,
+        `${assetA}_thumbnail_edited_${oldUpdateId}.webp`,
+        `${assetB}_thumbnail_${oldUpdateId}.webp`,
+        'notes.txt',
+      ]);
+      mocks.assetJob.getThumbnailCacheFile.mockImplementation((assetId, isEdited) =>
+        Promise.resolve(isEdited ? undefined : { updateId: currentUpdateId, path: row(assetId).path }),
+      );
+    });
+
+    it('should do nothing while the cache is disabled', async () => {
+      await sut.onJobSuccess({ job: job(JobName.AssetGenerateThumbnails), response: JobStatus.Success });
+
+      expect(mocks.storage.readdir).not.toHaveBeenCalled();
+      expect(mocks.assetJob.getThumbnailCacheFile).not.toHaveBeenCalled();
+    });
+
+    it.each([JobName.AssetGenerateThumbnails, JobName.AssetEditThumbnailGeneration] as const)(
+      'should delete the cached copies and copy the current thumbnails after %s',
+      async (name) => {
+        await enable();
+
+        await sut.onJobSuccess({ job: job(name), response: JobStatus.Success });
+
+        expect(mocks.storage.readdir).toHaveBeenCalledWith('/cache/ab/cd');
+        expect(mocks.storage.unlink).toHaveBeenCalledTimes(2);
+        expect(mocks.storage.unlink).toHaveBeenCalledWith(`/cache/ab/cd/${assetA}_thumbnail_${oldUpdateId}.webp`);
+        expect(mocks.storage.unlink).toHaveBeenCalledWith(
+          `/cache/ab/cd/${assetA}_thumbnail_edited_${oldUpdateId}.webp`,
+        );
+        expect(mocks.assetJob.getThumbnailCacheFile).toHaveBeenCalledWith(assetA, false);
+        expect(mocks.assetJob.getThumbnailCacheFile).toHaveBeenCalledWith(assetA, true);
+        expect(mocks.storage.rename).toHaveBeenCalledTimes(1);
+        expect(mocks.storage.rename).toHaveBeenCalledWith(
+          expect.any(String),
+          getThumbnailCachePath('/cache', row(assetA)),
+        );
+
+        const lastUnlink = Math.max(...mocks.storage.unlink.mock.invocationCallOrder);
+        expect(lastUnlink).toBeLessThan(mocks.assetJob.getThumbnailCacheFile.mock.invocationCallOrder[0]);
+        expect(lastUnlink).toBeLessThan(mocks.storage.copyFile.mock.invocationCallOrder[0]);
+      },
+    );
+
+    it('should leave no copy when copying the new thumbnail fails', async () => {
+      await enable();
+      mocks.storage.copyFile.mockRejectedValue(new Error('EIO'));
+
+      await expect(
+        sut.onJobSuccess({ job: job(JobName.AssetGenerateThumbnails), response: JobStatus.Success }),
+      ).resolves.toBeUndefined();
+
+      expect(mocks.storage.unlink).toHaveBeenCalledWith(`/cache/ab/cd/${assetA}_thumbnail_${oldUpdateId}.webp`);
+      expect(mocks.storage.rename).not.toHaveBeenCalled();
+    });
+
+    it('should not throw when the lookup fails', async () => {
+      await enable();
+      mocks.assetJob.getThumbnailCacheFile.mockRejectedValue(new Error('db down'));
+
+      await expect(
+        sut.onJobSuccess({ job: job(JobName.AssetGenerateThumbnails), response: JobStatus.Success }),
+      ).resolves.toBeUndefined();
+    });
+
+    it('should ignore other jobs and unsuccessful runs', async () => {
+      await enable();
+
+      await sut.onJobSuccess({ job: { name: JobName.SmartSearch, data: { id: assetA } }, response: JobStatus.Success });
+      await sut.onJobSuccess({ job: job(JobName.AssetGenerateThumbnails), response: JobStatus.Skipped });
+      await sut.onJobSuccess({ job: job(JobName.AssetGenerateThumbnails), response: JobStatus.Failed });
+
+      expect(mocks.storage.readdir).not.toHaveBeenCalled();
+      expect(mocks.assetJob.getThumbnailCacheFile).not.toHaveBeenCalled();
     });
   });
 
   describe('handleThumbnailCacheSync', () => {
-    it('should skip when the cache is disabled', async () => {
-      await expect(sut.handleThumbnailCacheSync()).resolves.toBe(JobStatus.Skipped);
-
-      expect(mocks.assetJob.streamThumbnailCacheFiles).not.toHaveBeenCalled();
-    });
-
     it('should copy only missing thumbnails', async () => {
-      ThumbnailCacheCore.enable('/cache', 0);
+      await enable();
       const a = row(assetA);
       const b = row(assetB);
       mocks.assetJob.streamThumbnailCacheFiles.mockReturnValue(makeStream([a, b]));
       mocks.storage.checkFileExists.mockImplementation((path) =>
-        Promise.resolve(path === ThumbnailCacheCore.getCachePath('/cache', a)),
+        Promise.resolve(path === getThumbnailCachePath('/cache', a)),
       );
 
       await expect(sut.handleThumbnailCacheSync()).resolves.toBe(JobStatus.Success);
 
       expect(mocks.storage.copyFile).toHaveBeenCalledTimes(1);
       expect(mocks.storage.copyFile).toHaveBeenCalledWith(b.path, expect.stringContaining(`${assetB}_thumbnail_`));
-      expect(mocks.storage.rename).toHaveBeenCalledWith(
-        expect.any(String),
-        ThumbnailCacheCore.getCachePath('/cache', b),
-      );
+      expect(mocks.storage.rename).toHaveBeenCalledWith(expect.any(String), getThumbnailCachePath('/cache', b));
       expect(mocks.logger.log).toHaveBeenCalledWith(expect.stringContaining('copied 1'));
     });
 
@@ -232,8 +385,8 @@ describe(ThumbnailCacheService.name, () => {
 
       const ages: Record<string, number> = { [old]: 2 * HOUR, [deleted]: 2 * HOUR, [staleTmp]: 2 * HOUR };
 
-      beforeEach(() => {
-        ThumbnailCacheCore.enable('/cache', 0);
+      beforeEach(async () => {
+        await enable();
         mocks.assetJob.streamThumbnailCacheFiles.mockReturnValue(makeStream([row(assetA)]));
         mocks.storage.checkFileExists.mockResolvedValue(true);
         mocks.storage.readdirWithTypes.mockImplementation((folder) => {
@@ -314,7 +467,7 @@ describe(ThumbnailCacheService.name, () => {
     });
 
     it('should not copy below the free-space limit but still prune', async () => {
-      ThumbnailCacheCore.enable('/cache', 10 * GIB);
+      await enable(10 * GIB);
       mocks.storage.checkDiskUsage.mockResolvedValue(usage(1 * GIB));
       mocks.assetJob.streamThumbnailCacheFiles.mockReturnValue(makeStream([row(assetB)]));
       mocks.storage.checkFileExists.mockResolvedValue(false);

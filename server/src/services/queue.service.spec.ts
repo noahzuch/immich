@@ -1,8 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
-import { ThumbnailCacheCore } from 'src/cores/thumbnail-cache.core.js';
 import { SystemConfig, defaults } from 'src/dtos/config.dto.js';
 import { ImmichWorker, JobName, QueueCommand, QueueName } from 'src/enum.js';
 import { QueueService } from 'src/services/queue.service.js';
+import { mockEnvData } from 'test/repositories/config.repository.mock.js';
 import { factory } from 'test/small.factory.js';
 import { ServiceMocks, newTestService } from 'test/utils.js';
 
@@ -52,14 +52,14 @@ describe(QueueService.name, () => {
       ]);
     });
 
-    it('should queue the thumbnail cache sync when the cache is enabled', async () => {
-      ThumbnailCacheCore.enable('/cache', 0);
+    it('should queue the thumbnail cache sync when the cache location is configured', async () => {
+      mocks.config.getEnv.mockReturnValue(
+        mockEnvData({
+          storage: { ignoreMountCheckErrors: false, thumbnailCache: { location: '/cache', minFreeBytes: 0 } },
+        }),
+      );
 
-      try {
-        await sut.handleNightlyJobs();
-      } finally {
-        ThumbnailCacheCore.reset();
-      }
+      await sut.handleNightlyJobs();
 
       expect(mocks.job.queueAll).toHaveBeenCalledWith([
         { name: JobName.AssetDeleteCheck },

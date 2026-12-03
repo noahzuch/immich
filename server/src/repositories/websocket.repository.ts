@@ -28,6 +28,7 @@ export const serverEvents = [
   'HlsSessionRequest',
   'HlsSessionResult',
   'HlsSessionEnd',
+  'ThumbnailCacheMiss',
 ] as const;
 export type ServerEvents = (typeof serverEvents)[number];
 

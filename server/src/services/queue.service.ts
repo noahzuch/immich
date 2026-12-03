@@ -1,5 +1,4 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { ThumbnailCacheCore } from 'src/cores/thumbnail-cache.core.js';
 import { OnEvent } from 'src/decorators.js';
 import { AuthDto } from 'src/dtos/auth.dto.js';
 import { SystemConfig } from 'src/dtos/config.dto.js';
@@ -298,7 +297,7 @@ export class QueueService extends BaseService {
       jobs.push({ name: JobName.FacialRecognitionQueueAll, data: { force: false, nightly: true } });
     }
 
-    if (ThumbnailCacheCore.isEnabled()) {
+    if (this.configRepository.getEnv().storage.thumbnailCache.location) {
       jobs.push({ name: JobName.ThumbnailCacheSync });
     }
 

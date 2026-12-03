@@ -1,99 +1,108 @@
 import { Injectable } from '@nestjs/common';
-import { basename, join, resolve } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { basename, dirname, join } from 'node:path';
 import { StorageCore } from 'src/cores/storage.core.js';
+import { OnEvent, OnJob } from 'src/decorators.js';
+import { DatabaseLock, ImmichWorker, JobName, JobStatus, QueueName } from 'src/enum.js';
+import type { ArgOf } from 'src/repositories/event.repository.js';
+import { BaseService } from 'src/services/base.service.js';
 import {
   THUMBNAIL_CACHE_FILE_REGEX,
   THUMBNAIL_CACHE_TMP_REGEX,
-  ThumbnailCacheCore,
-} from 'src/cores/thumbnail-cache.core.js';
-import { OnEvent, OnJob } from 'src/decorators.js';
-import { DatabaseLock, ImmichWorker, JobName, JobStatus, QueueName } from 'src/enum.js';
-import { BaseService } from 'src/services/base.service.js';
+  getThumbnailCacheAssetRegex,
+  getThumbnailCacheFolder,
+  getThumbnailCachePath,
+  getThumbnailCacheRoot,
+  type ThumbnailCacheFile,
+} from 'src/utils/thumbnail-cache.js';
 
 const PROBE_FILE = '.immich-thumbnail-cache-check';
-const STALE_TMP_AGE_MS = 60 * 60 * 1000;
+const STALE_AGE_MS = 60 * 60 * 1000;
+const WARN_INTERVAL_MS = 60 * 1000;
+export const THUMBNAIL_CACHE_MAX_CONCURRENT_FILLS = 4;
 
 const isInside = (path: string, folder: string) =>
   path === folder || path.startsWith(folder.endsWith('/') ? folder : `${folder}/`);
 
+// Fork feature: keeps a copy of every grid thumbnail in a local cache folder.
+// All cache writes happen here, in the microservices worker. `viewThumbnail()` only reads the cache and reports
+// misses with the `ThumbnailCacheMiss` server event.
 @Injectable()
 export class ThumbnailCacheService extends BaseService {
-  @OnEvent({ name: 'AppBootstrap' })
+  /** validated cache root; undefined while the cache is disabled in this process */
+  private root?: string;
+  private minFreeBytes = 0;
+  private inFlight = new Set<string>();
+  private lowSpaceWarned = false;
+  private lastWarnAt?: number;
+
+  @OnEvent({ name: 'AppBootstrap', workers: [ImmichWorker.Microservices] })
   async onBootstrap(): Promise<void> {
     const { location, minFreeBytes } = this.configRepository.getEnv().storage.thumbnailCache;
-    ThumbnailCacheCore.disable();
-    if (!location) {
+    this.root = await this.validate(getThumbnailCacheRoot(location));
+    this.minFreeBytes = minFreeBytes;
+    if (!this.root) {
       return;
     }
 
-    const root = resolve(location);
-    const media = resolve(StorageCore.getMediaLocation());
-    if (isInside(root, media) || isInside(media, root)) {
-      this.logger.error(`Thumbnail cache disabled: ${root} overlaps the media location ${media}`);
-      return;
-    }
-
-    // never create the root: recursive mkdir can loop forever on paths like /proc/x
-    try {
-      const stats = await this.storageRepository.stat(root);
-      if (!stats.isDirectory()) {
-        throw new Error('not a directory');
-      }
-    } catch {
-      this.logger.error(`Thumbnail cache disabled: ${root} does not exist or is not a directory`);
-      return;
-    }
-
-    const probe = join(root, PROBE_FILE);
-    try {
-      await this.storageRepository.createOrOverwriteFile(probe, Buffer.from('ok'));
-      await this.storageRepository.unlink(probe);
-    } catch (error) {
-      this.logger.error(`Thumbnail cache disabled: ${root} is not writable: ${error}`);
-      return;
-    }
-
-    ThumbnailCacheCore.enable(root, minFreeBytes);
-    this.logger.log(`Thumbnail cache enabled at ${root}`);
-  }
-
-  @OnEvent({ name: 'AppBootstrap', workers: [ImmichWorker.Microservices], priority: 10 })
-  async onBootstrapQueueSync(): Promise<void> {
-    if (!ThumbnailCacheCore.isEnabled()) {
-      return;
-    }
-
+    this.logger.log(`Thumbnail cache enabled at ${this.root}`);
     if (await this.databaseRepository.tryLock(DatabaseLock.ThumbnailCacheSync)) {
       await this.jobRepository.queue({ name: JobName.ThumbnailCacheSync });
     }
   }
 
+  @OnEvent({ name: 'ThumbnailCacheMiss', server: true, workers: [ImmichWorker.Microservices] })
+  async onThumbnailCacheMiss(file: ArgOf<'ThumbnailCacheMiss'>): Promise<void> {
+    if (!this.root || !StorageCore.isImmichPath(file.path)) {
+      return;
+    }
+
+    const cachePath = getThumbnailCachePath(this.root, file);
+    if (this.inFlight.has(cachePath) || this.inFlight.size >= THUMBNAIL_CACHE_MAX_CONCURRENT_FILLS) {
+      return;
+    }
+
+    this.inFlight.add(cachePath);
+    try {
+      await this.copy(file);
+    } finally {
+      this.inFlight.delete(cachePath);
+    }
+  }
+
+  /** Regenerating a thumbnail can keep its row (and `updateId`) unchanged, so the cached copy is replaced. */
+  @OnEvent({ name: 'JobSuccess' })
+  async onJobSuccess({ job, response }: ArgOf<'JobSuccess'>): Promise<void> {
+    if (!this.root || response !== JobStatus.Success) {
+      return;
+    }
+
+    if (job.name === JobName.AssetGenerateThumbnails || job.name === JobName.AssetEditThumbnailGeneration) {
+      await this.refresh(job.data.id);
+    }
+  }
+
   @OnJob({ name: JobName.ThumbnailCacheSync, queue: QueueName.BackgroundTask })
   async handleThumbnailCacheSync(): Promise<JobStatus> {
-    const root = ThumbnailCacheCore.getRoot();
+    const root = this.root;
     if (!root) {
       return JobStatus.Skipped;
     }
 
-    const core = new ThumbnailCacheCore(this.storageRepository, this.assetJobRepository, this.logger);
     const expected = new Set<string>();
     let copied = 0;
 
     // sequential on purpose: the media storage is the bottleneck
     for await (const row of this.assetJobRepository.streamThumbnailCacheFiles()) {
-      const cachePath = ThumbnailCacheCore.getCachePath(root, row);
+      const cachePath = getThumbnailCachePath(root, row);
       expected.add(cachePath);
-      if (!(await this.storageRepository.checkFileExists(cachePath)) && (await core.copy(row))) {
+      if (!(await this.storageRepository.checkFileExists(cachePath)) && (await this.copy(row))) {
         copied++;
       }
     }
 
     let pruned = 0;
     for (const file of await this.listCacheFiles(root)) {
-      if (!file.startsWith(`${root}/`)) {
-        continue;
-      }
-
       try {
         if (await this.isPrunable(file, expected)) {
           await this.storageRepository.unlink(file);
@@ -112,6 +121,125 @@ export class ThumbnailCacheService extends BaseService {
 
     this.logger.log(`Thumbnail cache sync: copied ${copied}, pruned ${pruned}`);
     return JobStatus.Success;
+  }
+
+  private async validate(root: string | undefined): Promise<string | undefined> {
+    if (!root) {
+      return;
+    }
+
+    const media = StorageCore.getMediaLocation();
+    if (isInside(root, media) || isInside(media, root)) {
+      this.logger.error(`Thumbnail cache disabled: ${root} overlaps the media location ${media}`);
+      return;
+    }
+
+    // never create the root: recursive mkdir can loop forever on paths like /proc/x
+    try {
+      const stats = await this.storageRepository.stat(root);
+      if (!stats.isDirectory()) {
+        throw new Error('not a directory');
+      }
+    } catch (error) {
+      this.logger.error(`Thumbnail cache disabled: ${root} does not exist or is not a directory: ${error}`);
+      return;
+    }
+
+    const probe = join(root, PROBE_FILE);
+    try {
+      await this.storageRepository.createOrOverwriteFile(probe, Buffer.from('ok'));
+      await this.storageRepository.unlink(probe);
+    } catch (error) {
+      this.logger.error(`Thumbnail cache disabled: ${root} is not writable: ${error}`);
+      return;
+    }
+
+    return root;
+  }
+
+  /** Deletes all cached copies of an asset, then copies its current thumbnails. */
+  private async refresh(assetId: string): Promise<void> {
+    const root = this.root;
+    if (!root) {
+      return;
+    }
+
+    const folder = getThumbnailCacheFolder(root, assetId);
+    const own = getThumbnailCacheAssetRegex(assetId);
+    let names: string[] = [];
+    try {
+      names = await this.storageRepository.readdir(folder);
+    } catch {
+      // nothing cached for this asset yet
+    }
+
+    for (const name of names) {
+      if (!own.test(name)) {
+        continue;
+      }
+
+      try {
+        await this.storageRepository.unlink(join(folder, name));
+      } catch (error) {
+        this.warnRateLimited(`Failed to delete cached thumbnail ${name}: ${error}`);
+      }
+    }
+
+    for (const isEdited of [false, true]) {
+      try {
+        const row = await this.assetJobRepository.getThumbnailCacheFile(assetId, isEdited);
+        if (row) {
+          await this.copy({ assetId, isEdited, ...row });
+        }
+      } catch (error) {
+        this.warnRateLimited(`Failed to refresh cached thumbnail for ${assetId}: ${error}`);
+      }
+    }
+  }
+
+  /** The only way files get into the cache: free-space guard, temp file + atomic rename, never throws. */
+  private async copy(file: ThumbnailCacheFile): Promise<boolean> {
+    const root = this.root;
+    if (!root) {
+      return false;
+    }
+
+    let tmp: string | undefined;
+    try {
+      const { available } = await this.storageRepository.checkDiskUsage(root);
+      if (available < this.minFreeBytes) {
+        if (!this.lowSpaceWarned) {
+          this.lowSpaceWarned = true;
+          this.logger.warn(
+            `Thumbnail cache has less than ${this.minFreeBytes} bytes free (${available} available), not caching new thumbnails`,
+          );
+        }
+        return false;
+      }
+      this.lowSpaceWarned = false;
+
+      const cachePath = getThumbnailCachePath(root, file);
+      this.storageRepository.mkdirSync(dirname(cachePath));
+      tmp = `${cachePath}.tmp-${randomBytes(4).toString('hex')}`;
+      await this.storageRepository.copyFile(file.path, tmp);
+      await this.storageRepository.rename(tmp, cachePath);
+      return true;
+    } catch (error) {
+      if (tmp) {
+        await this.storageRepository.unlink(tmp).catch(() => {});
+      }
+      this.warnRateLimited(`Failed to copy thumbnail ${file.assetId} to the cache: ${error}`);
+      return false;
+    }
+  }
+
+  private warnRateLimited(message: string) {
+    const now = Date.now();
+    if (this.lastWarnAt !== undefined && now - this.lastWarnAt < WARN_INTERVAL_MS) {
+      return;
+    }
+    this.lastWarnAt = now;
+    this.logger.warn(message);
   }
 
   // the cache layout is fixed (<root>/<ab>/<cd>/<file>); walk() would skip temp files (unsupported extension)
@@ -139,7 +267,7 @@ export class ThumbnailCacheService extends BaseService {
 
   private async isStale(file: string): Promise<boolean> {
     const { mtimeMs } = await this.storageRepository.stat(file);
-    return Date.now() - mtimeMs > STALE_TMP_AGE_MS;
+    return Date.now() - mtimeMs > STALE_AGE_MS;
   }
 
   private async isPrunable(file: string, expected: Set<string>): Promise<boolean> {
