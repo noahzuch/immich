@@ -18,6 +18,14 @@ fork-only or possibly upstreamable).
 
 - **All photos** (`/all-photos`, entry on Explore) — timeline of own, partner and shared-album assets with album filter, album labels and owner names. Fork-only page; server album filter possibly upstreamable (without `withSharedAlbums`).
 - **Album picker includes shared albums** — "Add photos" on an album page also offers photos from albums shared with you (one-line change in the upstream album page, uses the All photos `withSharedAlbums` timeline parameter). Fork-only.
+- **Thumbnail SSD cache** (fork-only): keeps a copy of every thumbnail and preview on a fast
+  folder (e.g. an SSD) and serves the grid from it. A sync job fills it at startup and nightly and
+  prunes outdated files.
+
+  Deployment: mount an SSD folder into the `immich-server` container (e.g.
+  `- /mnt/ssd/immich-thumb-cache:/thumb-cache`) outside the media location and set
+  `IMMICH_THUMBNAIL_CACHE_LOCATION=/thumb-cache`. Optional `IMMICH_THUMBNAIL_CACHE_MIN_FREE` (GB of
+  free space to keep, default 5). The cache is rebuildable and not part of backups.
 
 ## Rules (summary)
 
