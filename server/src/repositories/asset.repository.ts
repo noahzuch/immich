@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import {
+  expressionBuilder,
   sql,
+  type Expression,
   type ExpressionBuilder,
   type Insertable,
   type Kysely,
@@ -8,6 +10,7 @@ import {
   type SelectQueryBuilder,
   type Selectable,
   type ShallowDehydrateObject,
+  type SqlBool,
   type Updateable,
 } from 'kysely';
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
@@ -83,6 +86,10 @@ interface AssetBuilderOptions {
   isTrashed?: boolean;
   isDuplicate?: boolean;
   albumId?: string;
+  albumIds?: string[];
+  isNotInAlbum?: boolean;
+  withSharedAlbums?: boolean;
+  withAlbumIds?: boolean;
   tagId?: string;
   personId?: string;
   userIds?: string[];
@@ -99,6 +106,48 @@ export interface TimeBucketOptions extends AssetBuilderOptions {
   order?: AssetOrder;
   orderBy?: AssetOrderBy;
 }
+
+// fork(all-photos): privacy predicate shared by the scope filters and the `albumIds` enrichment — ids of non-deleted
+// albums the user has an `album_user` row for (owned or shared with the user). Same rule as `inSharedAlbum` in
+// utils/database.ts, but uncorrelated so Postgres evaluates it once (hashed subplan) instead of once per asset.
+const visibleAlbumIds = (userId: string) =>
+  expressionBuilder<DB, never>()
+    .selectFrom('album')
+    .innerJoin('album_user', (join) =>
+      join.onRef('album_user.albumId', '=', 'album.id').on('album_user.userId', '=', userId),
+    )
+    .where('album.deletedAt', 'is', null)
+    .select('album.id');
+
+const inVisibleAlbum = (eb: ExpressionBuilder<DB, 'asset'>, userId: string) =>
+  eb(
+    'asset.id',
+    'in',
+    eb
+      .selectFrom('album_asset')
+      .select('album_asset.assetId')
+      .where('album_asset.albumId', 'in', visibleAlbumIds(userId)),
+  );
+
+// fork(all-photos): album filter of the All-photos timeline — in any of `albumIds` OR in no album visible to the user
+const withAlbumFilter = <O>(qb: SelectQueryBuilder<DB, 'asset', O>, options: TimeBucketOptions, userId: string) =>
+  qb.where((eb) => {
+    const branches: Expression<SqlBool>[] = [];
+    if (options.albumIds?.length) {
+      branches.push(
+        eb.exists(
+          eb
+            .selectFrom('album_asset')
+            .whereRef('album_asset.assetId', '=', 'asset.id')
+            .where('album_asset.albumId', '=', anyUuid(options.albumIds)),
+        ),
+      );
+    }
+    if (options.isNotInAlbum) {
+      branches.push(eb.not(inVisibleAlbum(eb, userId)));
+    }
+    return eb.or(branches);
+  });
 
 export interface TimeBucketItem {
   timeBucket: string;
@@ -749,7 +798,21 @@ export class AssetRepository {
       .execute();
   }
 
-  @GenerateSql({ params: [{}, { user: { id: DummyValue.UUID } }] })
+  @GenerateSql(
+    { params: [{}, { user: { id: DummyValue.UUID } }] },
+    {
+      name: 'all photos',
+      params: [
+        {
+          withSharedAlbums: true,
+          userIds: [DummyValue.UUID],
+          albumIds: [DummyValue.UUID],
+          isNotInAlbum: true,
+        },
+        { user: { id: DummyValue.UUID } },
+      ],
+    },
+  )
   async getTimeBuckets(options: TimeBucketOptions, auth: AuthDto): Promise<TimeBucketItem[]> {
     return this.db
       .with('asset', (qb) =>
@@ -780,6 +843,7 @@ export class AssetRepository {
               .where('album_asset.albumId', '=', asUuid(options.albumId!)),
           )
           .$if(!!options.personId, (qb) => hasPeople(qb, [options.personId!]))
+          .$if(!!options.albumIds?.length || !!options.isNotInAlbum, (qb) => withAlbumFilter(qb, options, auth.user.id))
           .$if(!!options.withStacked, (qb) =>
             qb
               .leftJoin('stack', (join) =>
@@ -791,7 +855,10 @@ export class AssetRepository {
             qb.where((eb) => {
               // TODO this should become a shared `hasAccess` style helper once implement sharing in more places
               const isOwner = eb('asset.ownerId', '=', anyUuid(options.userIds!));
-              return options.personId ? eb.or([isOwner, inSharedAlbum(auth.user.id, 'asset.id')]) : isOwner;
+              if (options.personId) {
+                return eb.or([isOwner, inSharedAlbum(auth.user.id, 'asset.id')]);
+              }
+              return options.withSharedAlbums ? eb.or([isOwner, inVisibleAlbum(eb, auth.user.id)]) : isOwner;
             }),
           )
           .$if(options.isFavorite !== undefined, (qb) => qb.where('asset.isFavorite', '=', options.isFavorite!))
@@ -809,9 +876,24 @@ export class AssetRepository {
       .execute() as any as Promise<TimeBucketItem[]>;
   }
 
-  @GenerateSql({
-    params: [DummyValue.TIME_BUCKET, { withStacked: true }, { user: { id: DummyValue.UUID } }],
-  })
+  @GenerateSql(
+    { params: [DummyValue.TIME_BUCKET, { withStacked: true }, { user: { id: DummyValue.UUID } }] },
+    {
+      name: 'all photos',
+      params: [
+        DummyValue.TIME_BUCKET,
+        {
+          withStacked: true,
+          withSharedAlbums: true,
+          withAlbumIds: true,
+          userIds: [DummyValue.UUID],
+          albumIds: [DummyValue.UUID],
+          isNotInAlbum: true,
+        },
+        { user: { id: DummyValue.UUID } },
+      ],
+    },
+  )
   getTimeBucket(timeBucket: string, options: TimeBucketOptions, auth: AuthDto) {
     const order = options.order ?? 'desc';
     const bucket = timeBucket.replace(/^[+-]/, '');
@@ -851,6 +933,15 @@ export class AssetRepository {
           ])
           .$if(!isMetadataHidden(auth), (qb) => qb.select(['asset_exif.city', 'asset_exif.country']))
           .$if(!!options.withCoordinates, (qb) => qb.select(['asset_exif.latitude', 'asset_exif.longitude']))
+          .$if(!!options.withAlbumIds, (qb) =>
+            qb.select((eb) =>
+              sql<string[]>`array(${eb
+                .selectFrom('album_asset')
+                .select('album_asset.albumId')
+                .whereRef('album_asset.assetId', '=', 'asset.id')
+                .where('album_asset.albumId', 'in', visibleAlbumIds(auth.user.id))})`.as('albumIds'),
+            ),
+          )
           .where('asset.deletedAt', options.isTrashed ? 'is not' : 'is', null)
           .$if(options.visibility === undefined, withDefaultVisibility)
           .$if(!!options.visibility, (qb) => qb.where('asset.visibility', '=', options.visibility!))
@@ -885,10 +976,14 @@ export class AssetRepository {
             ),
           )
           .$if(!!options.personId, (qb) => hasPeople(qb, [options.personId!]))
+          .$if(!!options.albumIds?.length || !!options.isNotInAlbum, (qb) => withAlbumFilter(qb, options, auth.user.id))
           .$if(!!options.userIds, (qb) =>
             qb.where((eb) => {
               const isOwner = eb('asset.ownerId', '=', anyUuid(options.userIds!));
-              return options.personId ? eb.or([isOwner, inSharedAlbum(auth.user.id, 'asset.id')]) : isOwner;
+              if (options.personId) {
+                return eb.or([isOwner, inSharedAlbum(auth.user.id, 'asset.id')]);
+              }
+              return options.withSharedAlbums ? eb.or([isOwner, inVisibleAlbum(eb, auth.user.id)]) : isOwner;
             }),
           )
           .$if(options.isFavorite !== undefined, (qb) => qb.where('asset.isFavorite', '=', options.isFavorite!))
@@ -968,6 +1063,9 @@ export class AssetRepository {
           )
           .$if(!!options.withStacked, (qb) =>
             qb.select((eb) => eb.fn.coalesce(eb.fn('json_agg', ['stack']), sql.lit('[]')).as('stack')),
+          )
+          .$if(!!options.withAlbumIds, (qb) =>
+            qb.select((eb) => eb.fn.coalesce(eb.fn('json_agg', ['albumIds']), sql.lit('[]')).as('albumIds')),
           ),
       )
       .selectFrom('agg')

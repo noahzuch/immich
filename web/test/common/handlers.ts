@@ -40,6 +40,21 @@ export const createHandlers = (data: MockData): Handlers => {
     },
     getUserStatisticsAdmin: () => ({ json: { images: 0, videos: 0, total: 0 } }),
     getUserSessionsAdmin: () => ({ json: [] }),
+    getUser: ({ params }) => {
+      const user = data.getUser(params.id);
+      return user
+        ? {
+            json: {
+              id: user.id,
+              name: user.name,
+              email: user.email,
+              profileImagePath: user.profileImagePath,
+              avatarColor: user.avatarColor,
+              profileChangedAt: user.profileChangedAt,
+            },
+          }
+        : notFound;
+    },
     getPartners: () => ({ json: [] }),
     getApiKeys: () => ({ json: [] }),
     getSessions: () => ({ json: [] }),
@@ -132,6 +147,7 @@ export const createHandlers = (data: MockData): Handlers => {
       return { json: body.ids.map((id) => ({ id, success: true })) };
     },
 
+    getExploreData: () => ({ json: [] }),
     searchMemories: ({ params = {} }) => ({ json: data.memoryList(params) }),
     memoriesStatistics: () => ({ json: { total: data.memoryList().length } }),
     getMemory: ({ params }) => {

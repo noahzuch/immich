@@ -218,6 +218,7 @@
       return {
         visibility: AssetVisibility.Timeline,
         withPartners: true,
+        withSharedAlbums: true, // fork(album-picker-shared): also offer assets from albums shared with the user
         timelineAlbumId: albumId,
       };
     }

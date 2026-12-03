@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { TimeBucketDto } from 'src/dtos/time-bucket.dto.js';
 import { AssetVisibility } from 'src/enum.js';
 import { TimelineService } from 'src/services/timeline.service.js';
 import { authStub } from 'test/fixtures/auth.stub.js';
@@ -285,6 +286,117 @@ describe(TimelineService.name, () => {
           userId: authStub.adminWithElevatedPermission.user.id,
         }),
       ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  // fork(all-photos): albumIds / isNotInAlbum / withSharedAlbums
+  describe('all photos filters', () => {
+    it('should parse albumIds from a single value or a list', () => {
+      const [u1, u2] = ['6d3f7b5e-6d52-4c4f-8a8c-0a5b6b1b9c11', '0f7b1b0e-3c1e-4b43-9d5b-1c5ad2f5a2b4'];
+      expect(TimeBucketDto.schema.parse({ albumIds: u1 }).albumIds).toEqual([u1]);
+      expect(TimeBucketDto.schema.parse({ albumIds: [u1, u2] }).albumIds).toEqual([u1, u2]);
+      expect(TimeBucketDto.schema.parse({ albumIds: `${u1},${u2}` }).albumIds).toEqual([u1, u2]);
+    });
+
+    it('should keep the owner scope and pass albumIds to the repository', async () => {
+      mocks.access.album.checkOwnerAccess.mockResolvedValue(new Set(['album-1', 'album-2']));
+      mocks.asset.getTimeBuckets.mockResolvedValue([{ timeBucket: 'bucket', count: 1 }]);
+
+      await sut.getTimeBuckets(authStub.admin, { albumIds: ['album-1', 'album-2'] });
+
+      expect(mocks.asset.getTimeBuckets).toHaveBeenCalledWith(
+        { albumIds: ['album-1', 'album-2'], userIds: [authStub.admin.user.id] },
+        authStub.admin,
+      );
+    });
+
+    it('should reject if the user lacks access to one of the albumIds', async () => {
+      mocks.access.album.checkOwnerAccess.mockResolvedValue(new Set(['album-1']));
+
+      await expect(
+        sut.getTimeBucket(authStub.admin, { timeBucket: 'bucket', albumIds: ['album-1', 'album-2'] }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mocks.asset.getTimeBucket).not.toHaveBeenCalled();
+    });
+
+    it('should pass withSharedAlbums and default the visibility to timeline', async () => {
+      mocks.partner.getAll.mockResolvedValue([]);
+      mocks.asset.getTimeBuckets.mockResolvedValue([]);
+
+      await sut.getTimeBuckets(authStub.admin, { withSharedAlbums: true, withPartners: true });
+
+      expect(mocks.asset.getTimeBuckets).toHaveBeenCalledWith(
+        expect.objectContaining({ withSharedAlbums: true, visibility: AssetVisibility.Timeline }),
+        authStub.admin,
+      );
+    });
+
+    it.each([{ visibility: AssetVisibility.Archive }, { isFavorite: true }, { isTrashed: true }])(
+      'should reject withSharedAlbums combined with %j',
+      async (extra) => {
+        await expect(sut.getTimeBuckets(authStub.admin, { withSharedAlbums: true, ...extra })).rejects.toThrow(
+          BadRequestException,
+        );
+        expect(mocks.asset.getTimeBuckets).not.toHaveBeenCalled();
+      },
+    );
+
+    it('should pass isNotInAlbum without an album access check', async () => {
+      mocks.asset.getTimeBuckets.mockResolvedValue([]);
+
+      await sut.getTimeBuckets(authStub.admin, { isNotInAlbum: true });
+
+      expect(mocks.asset.getTimeBuckets).toHaveBeenCalledWith(
+        expect.objectContaining({ isNotInAlbum: true }),
+        authStub.admin,
+      );
+      expect(mocks.access.album.checkOwnerAccess).not.toHaveBeenCalled();
+      expect(mocks.access.album.checkSharedAlbumAccess).not.toHaveBeenCalled();
+    });
+  });
+
+  // fork(all-photos): shared links must behave like upstream (never expose the link owner's albums)
+  describe('shared link auth', () => {
+    it('should neutralise the all-photos options for shared links', async () => {
+      mocks.asset.getTimeBucket.mockResolvedValue({ assets: '{}' });
+      const albumId = '00000000-0000-4000-8000-000000000001';
+      mocks.access.album.checkSharedLinkAccess.mockResolvedValue(new Set([albumId]));
+
+      await sut.getTimeBucket(authStub.adminSharedLink, {
+        timeBucket: 'bucket',
+        albumId,
+        albumIds: ['00000000-0000-4000-8000-000000000002'],
+        isNotInAlbum: true,
+        withSharedAlbums: true,
+        withAlbumIds: true,
+      });
+
+      const options = mocks.asset.getTimeBucket.mock.calls[0][1];
+      expect(options.albumIds).toBeUndefined();
+      expect(options.isNotInAlbum).toBeFalsy();
+      expect(options.withSharedAlbums).toBeFalsy();
+      expect(options.withAlbumIds).toBeFalsy();
+      expect(options.albumId).toBe(albumId);
+    });
+
+    it('should neutralise the all-photos options for shared links in getTimeBuckets', async () => {
+      const albumId = '00000000-0000-4000-8000-000000000001';
+      mocks.access.album.checkSharedLinkAccess.mockResolvedValue(new Set([albumId]));
+      mocks.asset.getTimeBuckets.mockResolvedValue([]);
+
+      await sut.getTimeBuckets(authStub.adminSharedLink, {
+        albumId,
+        isNotInAlbum: true,
+        withSharedAlbums: true,
+        withAlbumIds: true,
+        albumIds: ['00000000-0000-4000-8000-000000000002'],
+      });
+
+      const options = mocks.asset.getTimeBuckets.mock.calls[0][0];
+      expect(options.albumIds).toBeUndefined();
+      expect(options.isNotInAlbum).toBeFalsy();
+      expect(options.withSharedAlbums).toBeFalsy();
+      expect(options.withAlbumIds).toBeFalsy();
     });
   });
 });
