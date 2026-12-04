@@ -127,7 +127,7 @@ a `databaseRepository.tryLock(DatabaseLock.X)` when only one instance may run it
 (Source: `queue.service.ts:267-305`, `version.service.ts:40`, `QueuePanel.svelte`,
 `web/src/lib/services/queue.service.ts:225` on main)
 
-D-6: [accepted] **Cache sync runs as an upstream-style housekeeping job** (supersedes D-3's "plain startup
+D-6: [superseded-by D-22] **Cache sync runs as an upstream-style housekeeping job** (supersedes D-3's "plain startup
 routine, no API change" part; write-through and read-through from D-3 stay). New `JobName`
 `ThumbnailCacheSync` on the existing `BackgroundTask` queue: copies thumbnails missing in the cache and
 deletes cache files matching no current `asset_file` row (D-5). Queued (a) on `AppBootstrap` by the
@@ -393,6 +393,25 @@ reloaded. Cause: the timeline keeps the asset's old thumbhash, so it requests th
 pre-existing upstream behaviour: reproduced with the cache disabled (A/B test), and unrelated to this feature; a
 reload shows the rotated thumbnail (served from the cache). (Source: request log, A/B test by the user)
 
+## CI fix (2026-12-04)
+
+F-23: [verified] CI `check-openapi` (oasdiff breaking check, `fail_on: ERR`) failed on PR #4: "in API GET
+/queues/{name}/jobs added the new `ThumbnailCacheSync` enum value to the `items/name` response property". `JobName`
+is part of the API through that response; adding a value to a response enum counts as breaking (strict client enums,
+e.g. the generated Dart client, may fail to parse it). `CronJob` and `DatabaseLock` are not in the OpenAPI spec.
+(Source: CI job log, `open-api/immich-openapi-specs.json` schemas)
+
+D-22: [accepted] **The sync runs on the service's own cron instead of a BullMQ job** (supersedes D-6). No `JobName`
+value. `ThumbnailCacheService` (microservices worker) takes `DatabaseLock.ThumbnailCacheSync` after validation; the
+lock holder starts one sync in the background at bootstrap and registers `CronJob.ThumbnailCacheSync` at
+`nightlyTasks.startTime` on `ConfigInit`, updated on `ConfigUpdate` (cron-plus-lock pattern of `VersionService`). A
+`syncRunning` flag prevents overlapping runs. `QueueService` is untouched again; OpenAPI and SDK equal main.
+- Evaluated: (1) own cron, no job name; (2) keep the job name and add an oasdiff ignore entry.
+- Rejected (2): violates the fork rule that `check-openapi` stays green, and keeps a real risk for strict enum
+  clients.
+- Cost: no BullMQ retries or job visibility; a failed sync only logs and the next night runs again.
+- (Source: user, 2026-12-04)
+
 ## Open Questions / Assumptions
 
 Q-1: [assumption] Actual size split thumbnail vs. preview vs. fullsize on the user's server.
@@ -413,6 +432,8 @@ Q-3: [assumption] Every rewrite of a thumbnail file also writes its `asset_file`
 - Resolved: FALSE, see F-17. Mitigation decided in the pre-mortem (D-10).
 
 ## Rejected Approaches
+
+BullMQ job `ThumbnailCacheSync` / oasdiff ignore entry: breaks `check-openapi` (D-22, F-23).
 
 ThumbnailCacheCore (core with module-level state), a StorageCore-style singleton, a ThumbnailCacheRepository, and a utils module with operational state (D-19, F-20).
 

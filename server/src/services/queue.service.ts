@@ -30,7 +30,6 @@ import type { ArgOf } from 'src/repositories/event.repository.js';
 import { BaseService } from 'src/services/base.service.js';
 import type { ConcurrentQueueName, JobItem } from 'src/types.js';
 import { handlePromiseError } from 'src/utils/misc.js';
-import { getThumbnailCacheRoot } from 'src/utils/thumbnail-cache.js';
 
 const asNightlyTasksCron = (config: SystemConfig) => {
   const [hours, minutes] = config.nightlyTasks.startTime.split(':').map(Number);
@@ -296,10 +295,6 @@ export class QueueService extends BaseService {
 
     if (config.nightlyTasks.clusterNewFaces) {
       jobs.push({ name: JobName.FacialRecognitionQueueAll, data: { force: false, nightly: true } });
-    }
-
-    if (getThumbnailCacheRoot(this.configRepository)) {
-      jobs.push({ name: JobName.ThumbnailCacheSync });
     }
 
     await this.jobRepository.queueAll(jobs);

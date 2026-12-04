@@ -2,10 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { basename, dirname, join } from 'node:path';
 import { StorageCore } from 'src/cores/storage.core.js';
-import { OnEvent, OnJob } from 'src/decorators.js';
-import { DatabaseLock, ImmichWorker, JobName, JobStatus, QueueName } from 'src/enum.js';
+import { OnEvent } from 'src/decorators.js';
+import { SystemConfig } from 'src/dtos/config.dto.js';
+import { CronJob, DatabaseLock, ImmichWorker, JobName, JobStatus } from 'src/enum.js';
 import type { ArgOf } from 'src/repositories/event.repository.js';
 import { BaseService } from 'src/services/base.service.js';
+import { handlePromiseError } from 'src/utils/misc.js';
 import {
   THUMBNAIL_CACHE_FILE_REGEX,
   THUMBNAIL_CACHE_TMP_REGEX,
@@ -21,6 +23,12 @@ const STALE_AGE_MS = 60 * 60 * 1000;
 const WARN_INTERVAL_MS = 60 * 1000;
 export const THUMBNAIL_CACHE_MAX_CONCURRENT_FILLS = 4;
 
+// same schedule as the nightly tasks (`QueueService`), but in the microservices worker that owns the cache
+const asNightlyCron = ({ nightlyTasks }: SystemConfig) => {
+  const [hours, minutes] = nightlyTasks.startTime.split(':').map(Number);
+  return `${minutes} ${hours} * * *`;
+};
+
 const isInside = (path: string, folder: string) =>
   path === folder || path.startsWith(folder.endsWith('/') ? folder : `${folder}/`);
 
@@ -35,6 +43,9 @@ export class ThumbnailCacheService extends BaseService {
   private inFlight = new Set<string>();
   private lowSpaceWarned = false;
   private lastWarnAt?: number;
+  /** only the instance holding the lock schedules and runs the sync */
+  private syncLock = false;
+  private syncRunning = false;
 
   @OnEvent({ name: 'AppBootstrap', workers: [ImmichWorker.Microservices] })
   async onBootstrap(): Promise<void> {
@@ -45,9 +56,33 @@ export class ThumbnailCacheService extends BaseService {
     }
 
     this.logger.log(`Thumbnail cache enabled at ${this.root}`);
-    if (await this.databaseRepository.tryLock(DatabaseLock.ThumbnailCacheSync)) {
-      await this.jobRepository.queue({ name: JobName.ThumbnailCacheSync });
+    this.syncLock = await this.databaseRepository.tryLock(DatabaseLock.ThumbnailCacheSync);
+    if (this.syncLock) {
+      handlePromiseError(this.sync(), this.logger);
     }
+  }
+
+  @OnEvent({ name: 'ConfigInit', workers: [ImmichWorker.Microservices] })
+  onConfigInit({ newConfig }: ArgOf<'ConfigInit'>): void {
+    if (!this.root || !this.syncLock) {
+      return;
+    }
+
+    this.cronRepository.create({
+      name: CronJob.ThumbnailCacheSync,
+      expression: asNightlyCron(newConfig),
+      start: true,
+      onTick: () => handlePromiseError(this.sync(), this.logger),
+    });
+  }
+
+  @OnEvent({ name: 'ConfigUpdate', server: true, workers: [ImmichWorker.Microservices] })
+  onConfigUpdate({ newConfig }: ArgOf<'ConfigUpdate'>): void {
+    if (!this.root || !this.syncLock) {
+      return;
+    }
+
+    this.cronRepository.update({ name: CronJob.ThumbnailCacheSync, expression: asNightlyCron(newConfig), start: true });
   }
 
   @OnEvent({ name: 'ThumbnailCacheRequest', server: true, workers: [ImmichWorker.Microservices] })
@@ -81,13 +116,22 @@ export class ThumbnailCacheService extends BaseService {
     }
   }
 
-  @OnJob({ name: JobName.ThumbnailCacheSync, queue: QueueName.BackgroundTask })
-  async handleThumbnailCacheSync(): Promise<JobStatus> {
+  /** Copies missing thumbnails and prunes outdated copies; runs at startup and nightly, never twice at once. */
+  async sync(): Promise<void> {
     const root = this.root;
-    if (!root) {
-      return JobStatus.Skipped;
+    if (!root || this.syncRunning) {
+      return;
     }
 
+    this.syncRunning = true;
+    try {
+      await this.syncFolder(root);
+    } finally {
+      this.syncRunning = false;
+    }
+  }
+
+  private async syncFolder(root: string): Promise<void> {
     const expected = new Set<string>();
     let copied = 0;
 
@@ -119,7 +163,6 @@ export class ThumbnailCacheService extends BaseService {
     }
 
     this.logger.log(`Thumbnail cache sync: copied ${copied}, pruned ${pruned}`);
-    return JobStatus.Success;
   }
 
   private async validate(root: string | undefined): Promise<string | undefined> {

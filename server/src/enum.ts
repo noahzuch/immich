@@ -958,8 +958,6 @@ export enum JobName {
 
   TagCleanup = 'TagCleanup',
 
-  ThumbnailCacheSync = 'ThumbnailCacheSync',
-
   VersionCheck = 'VersionCheck',
 
   // OCR
@@ -1253,6 +1251,7 @@ export enum CronJob {
   LibraryScan = 'LibraryScan',
   NightlyJobs = 'NightlyJobs',
   VersionCheck = 'VersionCheck',
+  ThumbnailCacheSync = 'ThumbnailCacheSync',
 }
 
 export enum ConfigVisibility {

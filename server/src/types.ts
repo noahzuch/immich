@@ -436,7 +436,6 @@ export type JobItem =
   | { name: JobName.VersionCheck; data: IBaseJob }
 
   // Thumbnail cache
-  | { name: JobName.ThumbnailCacheSync; data?: IBaseJob }
 
   // OCR
   | { name: JobName.OcrQueueAll; data: IBaseJob }

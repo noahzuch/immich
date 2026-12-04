@@ -500,3 +500,8 @@ sync queuing, the `ThumbnailCacheRequest` server event handler (copy on miss), a
 `AssetGenerateThumbnails` / `AssetEditThumbnailGeneration`), and the sync job. `viewThumbnail()` only reads via
 `getCachedThumbnailPath()` in `server/src/utils/thumbnail-cache.ts` (pure helpers, no state) and reports misses with
 `websocketRepository.serverSend('ThumbnailCacheRequest', …)`. The spec (`spec.html`) is the source of truth.
+
+Later (D-22): the `ThumbnailCacheSync` BullMQ job was replaced by `ThumbnailCacheService.sync()` on the service's
+own cron (`CronJob.ThumbnailCacheSync` at the nightly start time, plus one run at startup, behind
+`DatabaseLock.ThumbnailCacheSync`), because a new `JobName` value fails CI `check-openapi`. `QueueService` is no
+longer touched and the public API is unchanged.

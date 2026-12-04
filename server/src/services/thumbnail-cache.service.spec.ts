@@ -1,6 +1,7 @@
 import { Dirent, Stats } from 'node:fs';
 import { StorageCore } from 'src/cores/storage.core.js';
-import { DatabaseLock, JobName, JobStatus } from 'src/enum.js';
+import { defaults } from 'src/dtos/config.dto.js';
+import { CronJob, DatabaseLock, JobName, JobStatus } from 'src/enum.js';
 import { THUMBNAIL_CACHE_MAX_CONCURRENT_FILLS, ThumbnailCacheService } from 'src/services/thumbnail-cache.service.js';
 import { ThumbnailCacheFile, getThumbnailCachePath } from 'src/utils/thumbnail-cache.js';
 import { mockEnvData } from 'test/repositories/config.repository.mock.js';
@@ -28,6 +29,8 @@ const dir = (name: string) => ({ name, isFile: () => false, isDirectory: () => t
 const file = (name: string) => ({ name, isFile: () => true, isDirectory: () => false }) as unknown as Dirent;
 const other = (name: string) => ({ name, isFile: () => false, isDirectory: () => false }) as unknown as Dirent;
 
+const config = (startTime: string) => ({ ...defaults, nightlyTasks: { ...defaults.nightlyTasks, startTime } });
+
 const deferred = () => {
   let resolve!: () => void;
   const promise = new Promise<void>((r) => (resolve = r));
@@ -51,8 +54,17 @@ describe(ThumbnailCacheService.name, () => {
     vitest.clearAllMocks();
   };
 
+  const expectSyncDisabled = async () => {
+    await sut.sync();
+    expect(mocks.assetJob.streamThumbnailCacheFiles).not.toHaveBeenCalled();
+  };
+
   beforeEach(() => {
     ({ sut, mocks } = newTestService(ThumbnailCacheService));
+    mocks.assetJob.streamThumbnailCacheFiles.mockReturnValue(makeStream([]));
+    mocks.storage.readdirWithTypes.mockResolvedValue([]);
+    mocks.cron.create.mockReturnValue();
+    mocks.cron.update.mockReturnValue();
     StorageCore.setMediaLocation('/data');
     setEnv('/cache');
     mocks.storage.stat.mockResolvedValue({ isDirectory: () => true } as Stats);
@@ -77,11 +89,11 @@ describe(ThumbnailCacheService.name, () => {
       await sut.onBootstrap();
 
       expect(mocks.storage.stat).not.toHaveBeenCalled();
-      expect(mocks.job.queue).not.toHaveBeenCalled();
-      await expect(sut.handleThumbnailCacheSync()).resolves.toBe(JobStatus.Skipped);
+      expect(mocks.database.tryLock).not.toHaveBeenCalled();
+      await expectSyncDisabled();
     });
 
-    it('should enable the cache for a writable folder and queue a sync', async () => {
+    it('should enable the cache for a writable folder and start a sync', async () => {
       mocks.database.tryLock.mockResolvedValue(true);
 
       await sut.onBootstrap();
@@ -94,16 +106,20 @@ describe(ThumbnailCacheService.name, () => {
       expect(mocks.storage.unlink).toHaveBeenCalledWith('/cache/.immich-thumbnail-cache-check');
       expect(mocks.logger.log).toHaveBeenCalledWith('Thumbnail cache enabled at /cache');
       expect(mocks.database.tryLock).toHaveBeenCalledWith(DatabaseLock.ThumbnailCacheSync);
-      expect(mocks.job.queue).toHaveBeenCalledWith({ name: JobName.ThumbnailCacheSync });
+      await vitest.waitFor(() =>
+        expect(mocks.logger.log).toHaveBeenCalledWith('Thumbnail cache sync: copied 0, pruned 0'),
+      );
     });
 
-    it('should not queue a sync without the lock', async () => {
+    it('should neither sync nor schedule without the lock', async () => {
       mocks.database.tryLock.mockResolvedValue(false);
 
       await sut.onBootstrap();
+      sut.onConfigInit({ newConfig: defaults });
 
       expect(mocks.logger.log).toHaveBeenCalledWith('Thumbnail cache enabled at /cache');
-      expect(mocks.job.queue).not.toHaveBeenCalled();
+      expect(mocks.assetJob.streamThumbnailCacheFiles).not.toHaveBeenCalled();
+      expect(mocks.cron.create).not.toHaveBeenCalled();
     });
 
     it('should disable the cache without creating the folder when it is missing', async () => {
@@ -118,7 +134,7 @@ describe(ThumbnailCacheService.name, () => {
         expect.stringContaining('/cache does not exist or is not a directory'),
       );
       expect(mocks.database.tryLock).not.toHaveBeenCalled();
-      await expect(sut.handleThumbnailCacheSync()).resolves.toBe(JobStatus.Skipped);
+      await expectSyncDisabled();
     });
 
     it('should disable the cache when the path is not a directory', async () => {
@@ -128,7 +144,7 @@ describe(ThumbnailCacheService.name, () => {
 
       expect(mocks.logger.error).toHaveBeenCalledTimes(1);
       expect(mocks.storage.createOrOverwriteFile).not.toHaveBeenCalled();
-      await expect(sut.handleThumbnailCacheSync()).resolves.toBe(JobStatus.Skipped);
+      await expectSyncDisabled();
     });
 
     it('should disable the cache when the folder is not writable', async () => {
@@ -138,7 +154,7 @@ describe(ThumbnailCacheService.name, () => {
 
       expect(mocks.logger.error).toHaveBeenCalledTimes(1);
       expect(mocks.logger.error).toHaveBeenCalledWith(expect.stringContaining('not writable'));
-      await expect(sut.handleThumbnailCacheSync()).resolves.toBe(JobStatus.Skipped);
+      await expectSyncDisabled();
     });
 
     it.each(['/data', '/data/thumbs/cache', '/'])(
@@ -150,7 +166,7 @@ describe(ThumbnailCacheService.name, () => {
 
         expect(mocks.logger.error).toHaveBeenCalledTimes(1);
         expect(mocks.storage.stat).not.toHaveBeenCalled();
-        await expect(sut.handleThumbnailCacheSync()).resolves.toBe(JobStatus.Skipped);
+        await expectSyncDisabled();
       },
     );
 
@@ -161,6 +177,54 @@ describe(ThumbnailCacheService.name, () => {
 
       expect(mocks.logger.error).not.toHaveBeenCalled();
       expect(mocks.logger.log).toHaveBeenCalledWith('Thumbnail cache enabled at /datacache');
+    });
+  });
+
+  describe('schedule', () => {
+    it('should schedule the sync at the nightly start time when holding the lock', async () => {
+      mocks.database.tryLock.mockResolvedValue(true);
+      await sut.onBootstrap();
+
+      sut.onConfigInit({ newConfig: config('02:30') });
+
+      expect(mocks.cron.create).toHaveBeenCalledWith({
+        name: CronJob.ThumbnailCacheSync,
+        expression: '30 2 * * *',
+        start: true,
+        onTick: expect.any(Function),
+      });
+    });
+
+    it('should run the sync on each tick', async () => {
+      mocks.database.tryLock.mockResolvedValue(true);
+      await sut.onBootstrap();
+      await vitest.waitFor(() => expect(mocks.logger.log).toHaveBeenCalledWith(expect.stringContaining('copied 0')));
+      sut.onConfigInit({ newConfig: defaults });
+
+      mocks.cron.create.mock.calls[0][0].onTick();
+
+      await vitest.waitFor(() => expect(mocks.assetJob.streamThumbnailCacheFiles).toHaveBeenCalledTimes(2));
+    });
+
+    it('should follow a changed nightly start time', async () => {
+      mocks.database.tryLock.mockResolvedValue(true);
+      await sut.onBootstrap();
+
+      sut.onConfigUpdate({ newConfig: config('04:15'), oldConfig: defaults });
+
+      expect(mocks.cron.update).toHaveBeenCalledWith({
+        name: CronJob.ThumbnailCacheSync,
+        expression: '15 4 * * *',
+        start: true,
+      });
+    });
+
+    it('should not schedule while the cache is disabled', () => {
+      sut.onConfigInit({ newConfig: defaults });
+      sut.onConfigUpdate({ newConfig: defaults, oldConfig: defaults });
+
+      expect(mocks.cron.create).not.toHaveBeenCalled();
+      expect(mocks.cron.update).not.toHaveBeenCalled();
     });
   });
 
@@ -361,7 +425,23 @@ describe(ThumbnailCacheService.name, () => {
     });
   });
 
-  describe('handleThumbnailCacheSync', () => {
+  describe('sync', () => {
+    it('should not start a second run while one is running', async () => {
+      await enable();
+      const pending = deferred();
+      mocks.assetJob.streamThumbnailCacheFiles.mockImplementation(async function* () {
+        await pending.promise;
+        yield* [];
+      });
+
+      const first = sut.sync();
+      await sut.sync();
+      pending.resolve();
+      await first;
+
+      expect(mocks.assetJob.streamThumbnailCacheFiles).toHaveBeenCalledTimes(1);
+    });
+
     it('should copy only missing thumbnails', async () => {
       await enable();
       const a = row(assetA);
@@ -371,7 +451,7 @@ describe(ThumbnailCacheService.name, () => {
         Promise.resolve(path === getThumbnailCachePath('/cache', a)),
       );
 
-      await expect(sut.handleThumbnailCacheSync()).resolves.toBe(JobStatus.Success);
+      await expect(sut.sync()).resolves.toBeUndefined();
 
       expect(mocks.storage.copyFile).toHaveBeenCalledTimes(1);
       expect(mocks.storage.copyFile).toHaveBeenCalledWith(b.path, expect.stringContaining(`${assetB}_thumbnail_`));
@@ -430,7 +510,7 @@ describe(ThumbnailCacheService.name, () => {
       });
 
       it('should remove outdated, orphaned and stale temporary files', async () => {
-        await expect(sut.handleThumbnailCacheSync()).resolves.toBe(JobStatus.Success);
+        await expect(sut.sync()).resolves.toBeUndefined();
 
         expect(mocks.storage.unlink).toHaveBeenCalledTimes(3);
         expect(mocks.storage.unlink).toHaveBeenCalledWith(old);
@@ -441,7 +521,7 @@ describe(ThumbnailCacheService.name, () => {
       });
 
       it('should keep current, recently modified, foreign and non-file entries', async () => {
-        await sut.handleThumbnailCacheSync();
+        await sut.sync();
 
         for (const kept of [current, fresh, freshTmp, notes, link, '/cache/stray.webp', '/cache/ab/loose.webp']) {
           expect(mocks.storage.unlink).not.toHaveBeenCalledWith(kept);
@@ -456,7 +536,7 @@ describe(ThumbnailCacheService.name, () => {
           folder === '/cache/ab/cd' ? Promise.reject(new Error('EACCES')) : listing(folder),
         );
 
-        await expect(sut.handleThumbnailCacheSync()).resolves.toBe(JobStatus.Success);
+        await expect(sut.sync()).resolves.toBeUndefined();
 
         expect(mocks.logger.warn).toHaveBeenCalledWith(expect.stringContaining('/cache/ab/cd'));
         expect(mocks.storage.unlink).toHaveBeenCalledTimes(1);
@@ -464,7 +544,7 @@ describe(ThumbnailCacheService.name, () => {
       });
 
       it('should only delete files inside the cache root', async () => {
-        await sut.handleThumbnailCacheSync();
+        await sut.sync();
 
         expect(mocks.storage.unlink).toHaveBeenCalled();
         for (const [path] of mocks.storage.unlink.mock.calls) {
@@ -475,7 +555,7 @@ describe(ThumbnailCacheService.name, () => {
       it('should continue pruning when a delete fails', async () => {
         mocks.storage.unlink.mockRejectedValueOnce(new Error('EBUSY'));
 
-        await expect(sut.handleThumbnailCacheSync()).resolves.toBe(JobStatus.Success);
+        await expect(sut.sync()).resolves.toBeUndefined();
 
         expect(mocks.storage.unlink).toHaveBeenCalledTimes(3);
         expect(mocks.logger.log).toHaveBeenCalledWith(expect.stringContaining('pruned 2'));
@@ -498,7 +578,7 @@ describe(ThumbnailCacheService.name, () => {
       });
       mocks.storage.stat.mockResolvedValue({ mtimeMs: Date.now() - 2 * 60 * 60 * 1000 } as Stats);
 
-      await expect(sut.handleThumbnailCacheSync()).resolves.toBe(JobStatus.Success);
+      await expect(sut.sync()).resolves.toBeUndefined();
 
       expect(mocks.storage.copyFile).not.toHaveBeenCalled();
       expect(mocks.storage.unlink).toHaveBeenCalledWith(old);
