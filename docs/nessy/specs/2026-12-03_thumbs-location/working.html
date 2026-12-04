@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thumbs location – working</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<h1>Thumbnails on their own storage</h1>
+<p class="sub">Brainstorm working page · question 1</p>
+
+<h2>Today: one folder for all derived images</h2>
+<div class="card">
+<svg viewBox="0 0 760 230" width="100%" role="img" aria-label="Upstream layout: thumbs folder holds thumbnail, preview, fullsize and face files">
+  <style>
+    .b{fill:var(--card);stroke:var(--border);stroke-width:1.5}
+    .hl{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5}
+    .w{fill:var(--warn-soft);stroke:var(--warn);stroke-width:1.5}
+    .t{fill:var(--fg);font:13px sans-serif}
+    .m{fill:var(--muted);font:12px sans-serif}
+    .l{stroke:var(--muted);stroke-width:1.2;fill:none}
+  </style>
+  <rect class="b" x="10" y="20" width="200" height="190" rx="8"/>
+  <text class="t" x="24" y="44">UPLOAD_LOCATION</text>
+  <text class="m" x="24" y="70">library/  upload/</text>
+  <text class="m" x="24" y="90">encoded-video/  profile/</text>
+  <text class="m" x="24" y="110">backups/</text>
+  <rect class="hl" x="24" y="130" width="170" height="30" rx="6"/>
+  <text class="t" x="36" y="150">thumbs/</text>
+  <text class="m" x="24" y="190">(mount whole folder = upstream option)</text>
+  <path class="l" d="M194 145 H260"/>
+  <rect class="hl" x="260" y="20" width="490" height="190" rx="8"/>
+  <text class="t" x="276" y="44">thumbs/&lt;owner&gt;/ab/cd/</text>
+  <rect class="b" x="276" y="60" width="220" height="30" rx="6"/>
+  <text class="t" x="288" y="80">&lt;id&gt;_thumbnail.webp  ~20 KB</text>
+  <rect class="w" x="276" y="100" width="220" height="30" rx="6"/>
+  <text class="t" x="288" y="120">&lt;id&gt;_preview.jpeg  ~300 KB</text>
+  <rect class="w" x="276" y="140" width="220" height="30" rx="6"/>
+  <text class="t" x="288" y="160">&lt;id&gt;_fullsize.jpeg  (optional)</text>
+  <rect class="b" x="516" y="60" width="220" height="30" rx="6"/>
+  <text class="t" x="528" y="80">&lt;face&gt;.jpeg (people)</text>
+  <text class="m" x="516" y="120">You want only the white boxes</text>
+  <text class="m" x="516" y="138">on the SSD; the yellow ones are</text>
+  <text class="m" x="516" y="156">~90 % of the volume (estimate).</text>
+</svg>
+</div>
+
+<div class="card"><b>Answered:</b> Cloud server + Storage Box for originals; local SSD for system and DB.</div>
+
+<div class="card"><b>Answered:</b> today all of <code>thumbs/</code> is on the Storage Box and the grid is slow. The SSD copy becomes a <b>cache</b>: Storage Box stays the primary, backups unchanged.</div>
+
+<div class="card"><b>Answered:</b> cache inside Immich (option A). Moved to <a href="spec.html">spec.html</a>.</div>
+
+<div class="card"><b>Answered:</b> copy on generation + on first view + throttled background backfill at every start. Moved to <a href="spec.html">spec.html</a>.</div>
+
+<div class="card"><b>Answered:</b> no eviction, stop copying below 5 GB free. Moved to <a href="spec.html">spec.html</a>.</div>
+
+<div class="card"><b>Answered:</b> version (<code>updateId</code>) in the cache file name; the sync pass removes outdated files. Moved to <a href="spec.html">spec.html</a>.</div>
+
+<div class="card"><b>Answered:</b> housekeeping job <code>ThumbnailCacheSync</code> on the BackgroundTask queue, at startup + nightly. Moved to <a href="spec.html">spec.html</a>.</div>
+
+<div class="card"><b>Answered:</b> fork-isolated, new <code>ThumbnailCacheService</code> with thin wiring. Moved to <a href="spec.html">spec.html</a>.</div>
+
+<div class="card"><b>Answered:</b> degrade gracefully. Moved to <a href="spec.html">spec.html</a>.</div>
+
+<div class="card"><b>Answered:</b> details a–g as proposed, only thumbnails. Moved to <a href="spec.html">spec.html</a>.</div>
+
+<h2>Pre-mortem · "It's live and it went badly wrong. Why?"</h2>
+
+<div class="card question">
+<h3>1 · The grid shows old thumbnails after a rotate or "Regenerate All" <span style="color:var(--warn)">(found in code, real)</span></h3>
+<p><b>Cause:</b> regenerating a thumbnail under the same path does <i>not</i> update the DB row when nothing else changed (<code>syncFiles()</code> skips the upsert), so <code>updateId</code> stays the same and the old SSD copy keeps being served. The version-in-name idea alone is not enough.</p>
+<p><b>Mitigation:</b> one hook in <code>MediaService.syncFiles()</code> (the single place both thumbnail jobs end in): for every generated thumbnail call <code>cache.replace(file)</code>, which <b>first deletes</b> the cached copy for that asset/edited-flag, <b>then</b> copies the new file. If the copy fails, there is no copy → miss → fresh file from the Box. Version-in-name stays for path changes and pruning.<br>
+<b>Lands as:</b> AC "regenerated thumbnail with unchanged row is never served stale" + unit test.</p>
+<p><b>Rejected:</b> always upsert the row (changes upstream DB behaviour, bumps <code>updateId</code> that mobile sync may use); stat the Box file per request (brings back the slow round trip).</p>
+</div>
+
+<div class="card">
+<h3>2 · The sync job deleted real thumbnails on the Storage Box</h3>
+<p><b>Cause:</b> cache location misconfigured to <code>/data/thumbs</code> or the whole media folder; prune deletes "files that match no row".</p>
+<p><b>Mitigation:</b> cache disabled (D-8 path) if the location is inside the media location or contains it; prune deletes only inside the cache root and only names matching <code>&lt;uuid&gt;_thumbnail[_edited]_&lt;uuid&gt;.&lt;ext&gt;</code> or stale <code>*.tmp-*</code>.<br>
+<b>Lands as:</b> Boundary NEVER + AC with unit tests.</p>
+</div>
+
+<div class="card">
+<h3>3 · Someone without permission saw thumbnails</h3>
+<p><b>Cause:</b> cache files served outside the access-checked endpoint (static route, proxy, or lookup before <code>requireAccess</code>).</p>
+<p><b>Mitigation:</b> the cache is read only inside <code>viewThumbnail()</code>, after the unchanged access check; no new route, no static serving.<br>
+<b>Lands as:</b> Boundary NEVER + unit test "access denied → cache not touched".</p>
+</div>
+
+<div class="card">
+<h3>4 · Postgres stopped because the SSD was full</h3>
+<p><b>Cause:</b> leftover temp files from crashes, or the guard not applied on one copy path.</p>
+<p><b>Mitigation:</b> all three copy paths (write-through, read-through, sync) use the same guarded copy function; sync job removes <code>*.tmp-*</code> older than 1 hour.<br>
+<b>Lands as:</b> AC + unit tests.</p>
+</div>
+
+<div class="card">
+<h3>5 · After an upstream upgrade the cache silently stopped working</h3>
+<p><b>Cause:</b> upstream renamed or restructured <code>viewThumbnail()</code>, <code>getForThumbnail()</code> or <code>syncFiles()</code>; the wiring compiles but no longer runs.</p>
+<p><b>Mitigation:</b> unit tests on the wiring (viewThumbnail serves the cached path; syncFiles calls <code>replace</code>) fail on the rebase; startup logs "thumbnail cache enabled at X" and the sync job logs copied/pruned counts.<br>
+<b>Lands as:</b> AC + Boundary ALWAYS (keep wiring tests green on upgrades).</p>
+</div>
+</main>
+</body>
+</html>

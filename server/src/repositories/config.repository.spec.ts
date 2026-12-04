@@ -16,6 +16,8 @@ const resetEnv = () => {
     'IMMICH_TRUSTED_PROXIES',
     'IMMICH_API_METRICS_PORT',
     'IMMICH_MEDIA_LOCATION',
+    'IMMICH_THUMBNAIL_CACHE_LOCATION',
+    'IMMICH_THUMBNAIL_CACHE_MIN_FREE',
     'IMMICH_MICROSERVICES_METRICS_PORT',
     'IMMICH_TELEMETRY_INCLUDE',
     'IMMICH_TELEMETRY_EXCLUDE',
@@ -86,6 +88,27 @@ describe('getEnv', () => {
     it('should throw an error for relative paths', () => {
       process.env.IMMICH_MEDIA_LOCATION = './relative/path';
       expect(() => getEnv()).toThrowError('[IMMICH_MEDIA_LOCATION] Must be an absolute path');
+    });
+  });
+
+  describe('thumbnail cache', () => {
+    it('should default to disabled with 5 GiB minimum free space', () => {
+      expect(getEnv().storage.thumbnailCache).toEqual({ location: undefined, minFreeBytes: 5 * 1024 ** 3 });
+    });
+
+    it('should read the location', () => {
+      process.env.IMMICH_THUMBNAIL_CACHE_LOCATION = '/cache';
+      expect(getEnv().storage.thumbnailCache).toEqual({ location: '/cache', minFreeBytes: 5 * 1024 ** 3 });
+    });
+
+    it('should read the minimum free space in GiB', () => {
+      process.env.IMMICH_THUMBNAIL_CACHE_MIN_FREE = '2';
+      expect(getEnv().storage.thumbnailCache.minFreeBytes).toBe(2 * 1024 ** 3);
+    });
+
+    it('should throw an error for relative paths', () => {
+      process.env.IMMICH_THUMBNAIL_CACHE_LOCATION = './relative/path';
+      expect(() => getEnv()).toThrowError('[IMMICH_THUMBNAIL_CACHE_LOCATION] Must be an absolute path');
     });
   });
 

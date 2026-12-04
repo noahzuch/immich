@@ -194,6 +194,25 @@ export class AssetJobRepository {
   }
 
   @GenerateSql({ params: [], stream: true })
+  streamThumbnailCacheFiles() {
+    return this.db
+      .selectFrom('asset_file')
+      .select(['asset_file.assetId', 'asset_file.isEdited', 'asset_file.updateId', 'asset_file.path'])
+      .where('asset_file.type', '=', sql.lit(AssetFileType.Thumbnail))
+      .stream();
+  }
+
+  @GenerateSql({ params: [DummyValue.UUID] })
+  getThumbnailCacheFiles(assetId: string) {
+    return this.db
+      .selectFrom('asset_file')
+      .select(['asset_file.assetId', 'asset_file.isEdited', 'asset_file.updateId', 'asset_file.path'])
+      .where('asset_file.assetId', '=', assetId)
+      .where('asset_file.type', '=', sql.lit(AssetFileType.Thumbnail))
+      .execute();
+  }
+
+  @GenerateSql({ params: [], stream: true })
   streamForSearchDuplicates(force?: boolean) {
     return this.db
       .selectFrom('asset')

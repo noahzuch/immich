@@ -18,6 +18,21 @@ fork-only or possibly upstreamable).
 
 - **All photos** (`/all-photos`, entry on Explore) — timeline of own, partner and shared-album assets with album filter, album labels and owner names. Fork-only page; server album filter possibly upstreamable (without `withSharedAlbums`).
 - **Album picker includes shared albums** — "Add photos" on an album page also offers photos from albums shared with you (one-line change in the upstream album page, uses the All photos `withSharedAlbums` timeline parameter). Fork-only.
+- **Thumbnail SSD cache** (fork-only): keeps a copy of every grid thumbnail (not the previews of
+  the detail page) on a fast folder (e.g. an SSD) and serves the grid from it. Thumbnails are
+  copied when first viewed and after they are (re)generated; a sync job fills the rest at startup
+  and nightly and prunes outdated files.
+
+  Deployment: mount an SSD folder into the `immich-server` container (e.g.
+  `- /mnt/ssd/immich-thumb-cache:/thumb-cache`) outside the media location and set
+  `IMMICH_THUMBNAIL_CACHE_LOCATION=/thumb-cache`. Optional `IMMICH_THUMBNAIL_CACHE_MIN_FREE` (GB of
+  free space to keep, default 5). The cache is rebuildable and not part of backups.
+
+  The folder must already exist (the server never creates it; the Docker mount provides it) and
+  must not be inside the media location, otherwise the cache stays disabled and an error is logged.
+  Leave `IMMICH_THUMBNAIL_CACHE_LOCATION` unset to disable the cache; do not set it to an empty
+  value, the server refuses to start. The sync job removes outdated cache copies once they are
+  older than 1 hour.
 
 ## Rules (summary)
 

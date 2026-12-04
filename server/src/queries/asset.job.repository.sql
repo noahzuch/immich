@@ -464,6 +464,29 @@ where
   "asset_file"."assetId" = $1
   and "asset_file"."type" = $2
 
+-- AssetJobRepository.streamThumbnailCacheFiles
+select
+  "asset_file"."assetId",
+  "asset_file"."isEdited",
+  "asset_file"."updateId",
+  "asset_file"."path"
+from
+  "asset_file"
+where
+  "asset_file"."type" = 'thumbnail'
+
+-- AssetJobRepository.getThumbnailCacheFiles
+select
+  "asset_file"."assetId",
+  "asset_file"."isEdited",
+  "asset_file"."updateId",
+  "asset_file"."path"
+from
+  "asset_file"
+where
+  "asset_file"."assetId" = $1
+  and "asset_file"."type" = 'thumbnail'
+
 -- AssetJobRepository.streamForSearchDuplicates
 select
   "asset"."id"
