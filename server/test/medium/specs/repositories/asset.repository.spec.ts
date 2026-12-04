@@ -76,6 +76,28 @@ const keyframeRow = (assetId: string, n: number) => ({
 });
 
 describe(AssetRepository.name, () => {
+  describe('getForThumbnail', () => {
+    it('should return the file update id and edited flag', async () => {
+      const { ctx, sut } = setup();
+      const { user } = await ctx.newUser();
+      const { asset } = await ctx.newAsset({ ownerId: user.id });
+      await ctx.newAssetFile({
+        assetId: asset.id,
+        type: AssetFileType.Thumbnail,
+        path: 'thumbnail.jpg',
+      });
+
+      const file = await ctx.database
+        .selectFrom('asset_file')
+        .select('updateId')
+        .where('assetId', '=', asset.id)
+        .executeTakeFirstOrThrow();
+
+      const result = await sut.getForThumbnail(asset.id, AssetFileType.Thumbnail, false);
+      expect(result).toEqual(expect.objectContaining({ fileIsEdited: false, fileUpdateId: file.updateId }));
+    });
+  });
+
   describe('deleteFile', () => {
     it('should delete only the requested asset and file type', async () => {
       const { ctx, sut } = setup();

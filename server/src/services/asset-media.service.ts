@@ -36,6 +36,7 @@ import { isAssetChecksumConstraint } from 'src/utils/database.js';
 import { ImmichFileResponse, getFileNameWithoutExtension, getFilenameExtension } from 'src/utils/file.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
 import { fromChecksum } from 'src/utils/request.js';
+import { getCachedThumbnailPath, getThumbnailCacheRoot } from 'src/utils/thumbnail-cache.js';
 
 export interface AssetMediaRedirectResponse {
   targetSize: AssetMediaSize | 'original';
@@ -272,7 +273,8 @@ export class AssetMediaService extends BaseService {
 
     const edited = isEditedOnly(auth, dto.edited);
     const size = (dto.size ?? AssetMediaSize.THUMBNAIL) as unknown as AssetFileType;
-    const { originalPath, originalFileName, path } = await this.assetRepository.getForThumbnail(id, size, edited);
+    const { originalPath, originalFileName, path, fileIsEdited, fileUpdateId } =
+      await this.assetRepository.getForThumbnail(id, size, edited);
 
     if (size === AssetFileType.FullSize && mimeTypes.isWebSupportedImage(originalPath) && !edited) {
       // use original file for web supported images
@@ -292,9 +294,19 @@ export class AssetMediaService extends BaseService {
     const fileNameBase = isMetadataHidden(auth) ? id : getFileNameWithoutExtension(originalFileName);
     const fileName = `${fileNameBase}_${size}${getFilenameExtension(path)}`;
 
+    const cacheRoot = getThumbnailCacheRoot(this.configRepository);
+    const servedPath =
+      cacheRoot && size === AssetFileType.Thumbnail && fileUpdateId
+        ? await getCachedThumbnailPath(
+            { storage: this.storageRepository, websocket: this.websocketRepository, logger: this.logger },
+            cacheRoot,
+            { assetId: id, isEdited: !!fileIsEdited, updateId: fileUpdateId, path },
+          )
+        : path;
+
     return new ImmichFileResponse({
       fileName,
-      path,
+      path: servedPath,
       contentType: mimeTypes.lookup(path),
       cacheControl: CacheControl.PrivateWithCache,
     });

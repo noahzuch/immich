@@ -22,6 +22,7 @@ import { authStub } from 'test/fixtures/auth.stub.js';
 import { fileStub } from 'test/fixtures/file.stub.js';
 import { userStub } from 'test/fixtures/user.stub.js';
 import { getForAsset } from 'test/mappers.js';
+import { mockEnvData } from 'test/repositories/config.repository.mock.js';
 import { ServiceMocks, newTestService } from 'test/utils.js';
 
 const file1 = Buffer.from('d2947b871a706081be194569951b7db246907957', 'hex');
@@ -169,6 +170,13 @@ const assetEntity = Object.freeze({
   },
   livePhotoVideoId: null,
 } as MapAsset);
+
+const enableCache = (mocks: ServiceMocks) =>
+  mocks.config.getEnv.mockReturnValue(
+    mockEnvData({
+      storage: { ignoreMountCheckErrors: false, thumbnailCache: { location: '/cache', minFreeBytes: 0 } },
+    }),
+  );
 
 describe(AssetMediaService.name, () => {
   let sut: AssetMediaService;
@@ -654,7 +662,12 @@ describe(AssetMediaService.name, () => {
     it('should fall back to preview if the requested thumbnail file does not exist', async () => {
       const asset = AssetFactory.from().file({ type: AssetFileType.Preview }).build();
       mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([asset.id]));
-      mocks.asset.getForThumbnail.mockResolvedValue({ ...asset, path: asset.files[0].path });
+      mocks.asset.getForThumbnail.mockResolvedValue({
+        ...asset,
+        path: asset.files[0].path,
+        fileIsEdited: false,
+        fileUpdateId: null,
+      });
 
       await expect(sut.viewThumbnail(authStub.admin, asset.id, { size: AssetMediaSize.THUMBNAIL })).resolves.toEqual(
         new ImmichFileResponse({
@@ -669,7 +682,12 @@ describe(AssetMediaService.name, () => {
     it('should get preview file', async () => {
       const asset = AssetFactory.from().file({ type: AssetFileType.Preview }).build();
       mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([asset.id]));
-      mocks.asset.getForThumbnail.mockResolvedValue({ ...asset, path: asset.files[0].path });
+      mocks.asset.getForThumbnail.mockResolvedValue({
+        ...asset,
+        path: asset.files[0].path,
+        fileIsEdited: false,
+        fileUpdateId: null,
+      });
       await expect(sut.viewThumbnail(authStub.admin, asset.id, { size: AssetMediaSize.PREVIEW })).resolves.toEqual(
         new ImmichFileResponse({
           path: asset.files[0].path,
@@ -685,7 +703,12 @@ describe(AssetMediaService.name, () => {
         .file({ type: AssetFileType.Thumbnail, path: '/uploads/user-id/webp/path.ext' })
         .build();
       mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([asset.id]));
-      mocks.asset.getForThumbnail.mockResolvedValue({ ...asset, path: asset.files[0].path });
+      mocks.asset.getForThumbnail.mockResolvedValue({
+        ...asset,
+        path: asset.files[0].path,
+        fileIsEdited: false,
+        fileUpdateId: null,
+      });
       await expect(sut.viewThumbnail(authStub.admin, asset.id, { size: AssetMediaSize.THUMBNAIL })).resolves.toEqual(
         new ImmichFileResponse({
           path: asset.files[0].path,
@@ -700,7 +723,12 @@ describe(AssetMediaService.name, () => {
     it('should get original thumbnail by default', async () => {
       const asset = AssetFactory.from().file({ type: AssetFileType.Thumbnail }).build();
       mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([asset.id]));
-      mocks.asset.getForThumbnail.mockResolvedValue({ ...asset, path: asset.files[0].path });
+      mocks.asset.getForThumbnail.mockResolvedValue({
+        ...asset,
+        path: asset.files[0].path,
+        fileIsEdited: false,
+        fileUpdateId: null,
+      });
       await expect(sut.viewThumbnail(authStub.admin, asset.id, { size: AssetMediaSize.THUMBNAIL })).resolves.toEqual(
         new ImmichFileResponse({
           path: asset.files[0].path,
@@ -715,7 +743,12 @@ describe(AssetMediaService.name, () => {
     it('should get edited thumbnail when edited=true', async () => {
       const asset = AssetFactory.from().file({ type: AssetFileType.Thumbnail, isEdited: true }).build();
       mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([asset.id]));
-      mocks.asset.getForThumbnail.mockResolvedValue({ ...asset, path: asset.files[0].path });
+      mocks.asset.getForThumbnail.mockResolvedValue({
+        ...asset,
+        path: asset.files[0].path,
+        fileIsEdited: false,
+        fileUpdateId: null,
+      });
       await expect(
         sut.viewThumbnail(authStub.admin, asset.id, { size: AssetMediaSize.THUMBNAIL, edited: true }),
       ).resolves.toEqual(
@@ -732,7 +765,12 @@ describe(AssetMediaService.name, () => {
     it('should get original thumbnail when edited=false', async () => {
       const asset = AssetFactory.from().file({ type: AssetFileType.Thumbnail }).build();
       mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([asset.id]));
-      mocks.asset.getForThumbnail.mockResolvedValue({ ...asset, path: asset.files[0].path });
+      mocks.asset.getForThumbnail.mockResolvedValue({
+        ...asset,
+        path: asset.files[0].path,
+        fileIsEdited: false,
+        fileUpdateId: null,
+      });
       await expect(
         sut.viewThumbnail(authStub.admin, asset.id, { size: AssetMediaSize.THUMBNAIL, edited: false }),
       ).resolves.toEqual(
@@ -749,7 +787,12 @@ describe(AssetMediaService.name, () => {
     it('should not return the unedited version if requested using a shared link', async () => {
       const asset = AssetFactory.from().file({ type: AssetFileType.Thumbnail }).build();
       mocks.access.asset.checkSharedLinkAccess.mockResolvedValue(new Set([asset.id]));
-      mocks.asset.getForThumbnail.mockResolvedValue({ ...asset, path: asset.files[0].path });
+      mocks.asset.getForThumbnail.mockResolvedValue({
+        ...asset,
+        path: asset.files[0].path,
+        fileIsEdited: false,
+        fileUpdateId: null,
+      });
       await expect(
         sut.viewThumbnail(authStub.adminSharedLink, asset.id, {
           size: AssetMediaSize.THUMBNAIL,
@@ -770,7 +813,12 @@ describe(AssetMediaService.name, () => {
       const asset = AssetFactory.from().file({ type: AssetFileType.Preview }).build();
 
       mocks.access.asset.checkSharedLinkAccess.mockResolvedValue(new Set([asset.id]));
-      mocks.asset.getForThumbnail.mockResolvedValue({ ...asset, path: asset.files[0].path });
+      mocks.asset.getForThumbnail.mockResolvedValue({
+        ...asset,
+        path: asset.files[0].path,
+        fileIsEdited: false,
+        fileUpdateId: null,
+      });
 
       const auth = AuthFactory.from().sharedLink({ showExif: false }).build();
 
@@ -782,6 +830,97 @@ describe(AssetMediaService.name, () => {
           fileName: `${asset.id}_preview.jpg`,
         }),
       );
+    });
+
+    describe('thumbnail cache', () => {
+      const updateId = '0190a5d2-1d4f-7c3a-9b1e-2f3a4b5c6d7e';
+      const setup = (fileUpdateId: string | null = updateId, fileIsEdited = false) => {
+        const asset = AssetFactory.from().file({ type: AssetFileType.Thumbnail }).build();
+        const path = `/data/thumbs/u/ab/cd/${asset.id}_thumbnail.webp`;
+        mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([asset.id]));
+        mocks.asset.getForThumbnail.mockResolvedValue({ ...asset, path, fileIsEdited, fileUpdateId });
+        return { asset, path };
+      };
+
+      it('should return the stored path and not touch the cache when disabled', async () => {
+        const { asset, path } = setup();
+        const result = await sut.viewThumbnail(authStub.admin, asset.id, { size: AssetMediaSize.THUMBNAIL });
+        expect(result).toMatchObject({ path });
+        expect(mocks.storage.checkFileExists).not.toHaveBeenCalled();
+        expect(mocks.websocket.serverSend).not.toHaveBeenCalled();
+      });
+
+      it('should serve the cached file on a hit', async () => {
+        const { asset } = setup();
+        enableCache(mocks);
+        mocks.storage.checkFileExists.mockResolvedValue(true);
+        const result = await sut.viewThumbnail(authStub.admin, asset.id, { size: AssetMediaSize.THUMBNAIL });
+        expect(result).toMatchObject({
+          path: `/cache/${asset.id.slice(0, 2)}/${asset.id.slice(2, 4)}/${asset.id}_thumbnail_${updateId}.webp`,
+          fileName: `IMG_${asset.id}_thumbnail.webp`,
+          contentType: 'image/webp',
+        });
+        expect(mocks.storage.checkFileExists).toHaveBeenCalledWith(
+          `/cache/${asset.id.slice(0, 2)}/${asset.id.slice(2, 4)}/${asset.id}_thumbnail_${updateId}.webp`,
+        );
+        expect(mocks.websocket.serverSend).not.toHaveBeenCalled();
+      });
+
+      it('should serve an edited thumbnail from the edited cache file on a hit', async () => {
+        const { asset } = setup(updateId, true);
+        enableCache(mocks);
+        mocks.storage.checkFileExists.mockResolvedValue(true);
+        const result = await sut.viewThumbnail(authStub.admin, asset.id, { size: AssetMediaSize.THUMBNAIL });
+        expect(result).toMatchObject({
+          path: `/cache/${asset.id.slice(0, 2)}/${asset.id.slice(2, 4)}/${asset.id}_thumbnail_edited_${updateId}.webp`,
+        });
+      });
+
+      it('should serve the stored path and report the miss', async () => {
+        const { asset, path } = setup();
+        enableCache(mocks);
+        mocks.storage.checkFileExists.mockResolvedValue(false);
+        const result = await sut.viewThumbnail(authStub.admin, asset.id, { size: AssetMediaSize.THUMBNAIL });
+        expect(result).toMatchObject({ path });
+        expect(mocks.websocket.serverSend).toHaveBeenCalledWith('ThumbnailCacheRequest', {
+          assetId: asset.id,
+          isEdited: false,
+          updateId,
+          path,
+        });
+      });
+
+      it('should not read the cache or the thumbnail row when access is denied', async () => {
+        enableCache(mocks);
+        await expect(
+          sut.viewThumbnail(authStub.admin, 'id', { size: AssetMediaSize.THUMBNAIL }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(mocks.asset.getForThumbnail).not.toHaveBeenCalled();
+        expect(mocks.storage.checkFileExists).not.toHaveBeenCalled();
+      });
+
+      it.each([AssetMediaSize.PREVIEW, AssetMediaSize.FULLSIZE])('should bypass the cache for %s', async (size) => {
+        const { asset, path } = setup();
+        mocks.asset.getForThumbnail.mockResolvedValue({
+          ...asset,
+          originalPath: '/data/upload/original.heic',
+          path,
+          fileIsEdited: false,
+          fileUpdateId: updateId,
+        });
+        enableCache(mocks);
+        const result = await sut.viewThumbnail(authStub.admin, asset.id, { size });
+        expect(result).toMatchObject({ path });
+        expect(mocks.storage.checkFileExists).not.toHaveBeenCalled();
+      });
+
+      it('should bypass the cache without a file update id', async () => {
+        const { asset, path } = setup(null);
+        enableCache(mocks);
+        const result = await sut.viewThumbnail(authStub.admin, asset.id, { size: AssetMediaSize.THUMBNAIL });
+        expect(result).toMatchObject({ path });
+        expect(mocks.storage.checkFileExists).not.toHaveBeenCalled();
+      });
     });
   });
 
