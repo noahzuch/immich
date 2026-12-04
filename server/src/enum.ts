@@ -1063,6 +1063,7 @@ export enum DatabaseLock {
   IntegrityCheck = 67,
   VersionCheck = 800,
   HlsSessionCleanup = 850,
+  ThumbnailCacheSync = 860,
   FacialRecognition = 900,
   DuplicateDetection = 1000,
 }
@@ -1276,6 +1277,7 @@ export enum CronJob {
   LibraryScan = 'LibraryScan',
   NightlyJobs = 'NightlyJobs',
   VersionCheck = 'VersionCheck',
+  ThumbnailCacheSync = 'ThumbnailCacheSync',
 }
 
 export enum ConfigVisibility {
