@@ -63,10 +63,14 @@ Prerequisites: dependencies installed and the dev Postgres reachable on `localho
 `docker compose -f docker/docker-compose.dev.yml up -d database`).
 
 ```bash
-git rebase --onto <target> <base> upgrade/<target> --exec 'mise //:fork:regen-if-needed'
+git rebase --onto <target> <base> upgrade/<target> \
+  --exec 'if [ -e mise-tasks/fork/regen-if-needed ]; then mise //:fork:regen-if-needed; fi'
 ```
 
-- `mise //:fork:regen-if-needed` runs after every replayed commit. If the commit touches
+- `mise //:fork:regen-if-needed` runs after every replayed commit. The guard skips it while the
+  task does not exist yet: it is added by `chore(fork): tooling & docs`, so it is missing after
+  the first replayed commit (`chore(fork): CI adjustments`). From then on a failing task still
+  stops the rebase. If the commit touches
   `server/src/{controllers,dtos,repositories,schema}/`, `open-api/` or `server/src/queries/`, it
   runs `mise //server:build`, `mise //:open-api` and `mise //:sql` and amends the result into that
   same commit. Otherwise it exits immediately.
